@@ -126,6 +126,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadState()
+        selectedPair = prefs.getString("selected_pair", "EURUSD") ?: "EURUSD"
         authToken = readSecureValue("access_token")
         buildUi()
         refresh()
@@ -573,6 +574,7 @@ class MainActivity : Activity() {
         })
         list.setOnItemClickListener { _, _, position, _ ->
             selectedPair = adapter.getItem(position) ?: return@setOnItemClickListener
+            prefs.edit().putString("selected_pair", selectedPair).apply()
             pairTitle.text = selectedPair
             loadTradingViewChart(chartWebView, chartInterval, selectedPair)
             status.text = "نماد $selectedPair انتخاب شد؛ نمایش قیمت از TradingView."
@@ -593,7 +595,7 @@ class MainActivity : Activity() {
               </div>
               <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
               {
-                "autosize": true, "symbol": "FX:$pair", "interval": "$interval",
+                "autosize": true, "symbol": "FX_IDC:$pair", "interval": "$interval",
                 "timezone": "Etc/UTC", "theme": "dark", "style": "1",
                 "locale": "en", "allow_symbol_change": false,
                 "hide_side_toolbar": false, "withdateranges": true,
