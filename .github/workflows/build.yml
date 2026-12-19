@@ -1,4 +1,4 @@
-name: Build Android APK and EURUSD candles
+name: Build SMART TRADER Android APK
 
 on:
   push:
@@ -25,32 +25,19 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: SMART-TRADER-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Download EURUSD M5 BID candles (UTC)
-        run: |
-          mkdir -p market-data
-          npx --yes dukascopy-node -i eurusd -from 2026-12-19 -to 2026-12-21 -t m5 -f csv -o market-data
-          ls -lah market-data
-      - name: Upload EURUSD candles CSV
-        uses: actions/upload-artifact@v4
-        with:
-          name: EURUSD-M5-BID-2026-12-19-to-2026-12-20
-          path: market-data/*.csv
-          if-no-files-found: error
-      - name: Publish APK and candles
+      - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "android-build-${{ github.run_number }}" \
-            app/build/outputs/apk/debug/app-debug.apk market-data/*.csv \
+            app/build/outputs/apk/debug/app-debug.apk \
             --title "SMART TRADER Android build ${{ github.run_number }}" \
-            --notes "Debug APK and Dukascopy EURUSD M5 BID candle data (UTC). Paper-trading only."
+            --notes "Android debug APK with native SMART TRADER AI market banner. Paper-trading only; no broker connection or real orders."
