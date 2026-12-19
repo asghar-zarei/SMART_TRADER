@@ -103,7 +103,7 @@ private class CandleChartView(context: Context) : View(context) {
 class MainActivity : Activity() {
     private val candles = mutableListOf<Candle>()
     private var chartInterval = "5"
-    private lateinit var candleChartView: CandleChartView
+    private lateinit var chartWebView: WebView
     private var balance = 10000.0
     private var trade: PaperTrade? = null
     private lateinit var status: TextView
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
                             cornerRadius = dp(6).toFloat()
                         }
                     }
-                    candleChartView.invalidate()
+                    loadTradingViewChart(chartWebView, chartInterval)
                 }
             }
             timeframeButtons[interval] = button
@@ -236,13 +236,16 @@ class MainActivity : Activity() {
             })
         }
         content.addView(timeframeBar)
-        val chartCaption = txt("نمودار کندلی داخلی • فقط بر اساس OHLC واردشده؛ بدون ادعای قیمت زنده", 10f, muted)
-        content.addView(chartCaption)
-        candleChartView = CandleChartView(this).apply {
-            setCandles(candles)
-            contentDescription = "نمودار کندلی OHLC آزمایشی"
+        chartWebView = WebView(this).apply {
+            setBackgroundColor(0xFF0B1524.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.allowContentAccess = false
+            webViewClient = WebViewClient()
         }
-        content.addView(candleChartView, LinearLayout.LayoutParams(-1, dp(330)).apply {
+        loadTradingViewChart(chartWebView, chartInterval)
+        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
 
@@ -256,7 +259,7 @@ class MainActivity : Activity() {
 
         val tradePanel = card()
         tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
-        tradePanel.addView(txt("سفارش‌ها فقط مجازی هستند و به LiteFinance ارسال نمی‌شوند.", 11f, muted))
+        tradePanel.addView(txt("حالت آزمایشی؛ سفارش واقعی به بروکر ارسال نمی‌شود.", 11f, muted))
         val tradeButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -302,32 +305,8 @@ class MainActivity : Activity() {
         }
         content.addView(platformPanel)
 
-        val dataPanel = card()
-        dataPanel.addView(txt("داده و تحلیل", 16f, Color.WHITE, true))
-        dataPanel.addView(txt("کندل‌های ثبت‌شده در همین نمودار و در محاسبه EMA50 و ATR14 استفاده می‌شوند. داده‌ها را دستی یا با CSV وارد کنید؛ تا اتصال منبع مجاز بازار، نمودار زنده نیست.", 11f, muted))
-        val inputs1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        oInput = field("Open"); hInput = field("High")
-        inputs1.addView(oInput, weight()); inputs1.addView(hInput, weight())
-        dataPanel.addView(inputs1)
-        val inputs2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        lInput = field("Low"); cInput = field("Close")
-        inputs2.addView(lInput, weight()); inputs2.addView(cInput, weight())
-        dataPanel.addView(inputs2)
-        val add = actionButton("ثبت کندل و تحلیل", 0xFF246A9B.toInt())
-        dataPanel.addView(add)
-        add.setOnClickListener { addCandle() }
-        val importCsv = actionButton("واردکردن کندل‌ها از CSV", 0xFF344B63.toInt())
-        dataPanel.addView(importCsv)
-        importCsv.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "text/*"
-            }
-            startActivityForResult(intent, 4101)
-        }
-        status = txt("برای شروع حداقل ۵۱ کندل وارد کنید.", 12f, accent)
-        dataPanel.addView(status)
-        content.addView(dataPanel)
+        status = txt("نمودار EURUSD از TradingView بارگذاری می‌شود. معاملات فعلاً آزمایشی هستند.", 11f, accent)
+        content.addView(status)
 
         val historyPanel = card()
         historyPanel.addView(txt("تاریخچه معاملات آزمایشی", 16f, Color.WHITE, true))
@@ -357,7 +336,7 @@ class MainActivity : Activity() {
                         0 -> marketCard
                         1 -> tradePanel
                         2 -> historyPanel
-                        else -> dataPanel
+                        else -> platformPanel
                     }
                     scroll.post { scroll.smoothScrollTo(0, target.top) }
                 }
@@ -704,7 +683,6 @@ class MainActivity : Activity() {
     private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
 
     private fun refresh() {
-        if (::candleChartView.isInitialized) candleChartView.setCandles(candles)
         balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
         openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
             ?: "معامله باز: ندارد"
