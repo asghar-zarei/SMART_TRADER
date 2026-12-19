@@ -12,6 +12,8 @@ import android.widget.*
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import org.json.JSONArray
@@ -91,7 +93,6 @@ class MainActivity : Activity() {
     private var balance = 10000.0
     private var trade: PaperTrade? = null
     private lateinit var status: TextView
-    private lateinit var chartView: CandleChartView
     private lateinit var history: TextView
     private lateinit var balanceView: TextView
     private lateinit var openView: TextView
@@ -129,8 +130,40 @@ class MainActivity : Activity() {
         openView = label("", 14, false); content.addView(openView)
 
         content.addView(label("نمودار کندل‌های واردشده • ۶۰ کندل آخر", 17, true))
-        chartView = CandleChartView(this, candles)
-        content.addView(chartView, LinearLayout.LayoutParams(-1, dp(250)).apply {
+        val chartWebView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            val html = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+                <style>html,body,#tv_chart{margin:0;width:100%;height:100%;background:#0b1524;overflow:hidden}</style>
+                </head><body><div id="tv_chart">
+                <div class="tradingview-widget-container" style="height:100%;width:100%">
+                  <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
+                  <div class="tradingview-widget-copyright" style="font-size:10px;text-align:center;color:#9aa">
+                    <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD chart</a> · TradingView
+                  </div>
+                  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+                  {
+                    "autosize": true,
+                    "symbol": "FX:EURUSD",
+                    "interval": "5",
+                    "timezone": "Etc/UTC",
+                    "theme": "dark",
+                    "style": "1",
+                    "locale": "en",
+                    "allow_symbol_change": false,
+                    "hide_side_toolbar": true,
+                    "withdateranges": true,
+                    "hide_volume": true,
+                    "support_host": "https://www.tradingview.com"
+                  }
+                  </script>
+                </div></div></body></html>
+            """.trimIndent()
+            loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
+        }
+        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(360)).apply {
             setMargins(0, 4, 0, 14)
         })
 
@@ -307,7 +340,6 @@ class MainActivity : Activity() {
     private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
 
     private fun refresh() {
-        if (::chartView.isInitialized) chartView.invalidate()
         balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
         openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
             ?: "معامله باز: ندارد"
