@@ -112,75 +112,146 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
+        val bg = 0xFF081321.toInt()
+        val panel = 0xFF122235.toInt()
+        val muted = 0xFF91A4B8.toInt()
+        val accent = 0xFF19C99A.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 24, 22, 20)
-            setBackgroundColor(0xFFF4F6F8.toInt())
+            setBackgroundColor(bg)
         }
-        val scroller = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroller.addView(content)
-        root.addView(scroller)
-        setContentView(root)
+        fun txt(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(null, Typeface.BOLD)
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+            }
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panel); cornerRadius = dp(12).toFloat()
+            }
+        }
+        fun actionButton(title: String, color: Int): Button = Button(this).apply {
+            text = title
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(color); cornerRadius = dp(8).toFloat()
+            }
+            isAllCaps = false
+        }
 
-        content.addView(label("SMART TRADER", 26, true))
-        content.addView(label("EURUSD • M5 • PAPER TRADING", 14, true))
-        content.addView(label("آزمایشی — بدون اتصال به بروکر و بدون سفارش واقعی", 14, false))
-        balanceView = label("", 20, true); content.addView(balanceView)
-        openView = label("", 14, false); content.addView(openView)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(0xFF0D1B2B.toInt())
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(txt("SMART TRADER", 19f, Color.WHITE, true))
+        brand.addView(txt("AI  •  DEMO TERMINAL", 10f, muted, true))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(txt("●  DEMO", 12f, accent, true))
+        root.addView(header)
 
-        content.addView(label("نمودار کندل‌های واردشده • ۶۰ کندل آخر", 17, true))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+        }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val marketCard = card()
+        val marketTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val marketName = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        marketName.addView(txt("EURUSD", 20f, Color.WHITE, true))
+        marketName.addView(txt("Euro / US Dollar  •  Forex", 11f, muted))
+        marketTop.addView(marketName, LinearLayout.LayoutParams(0, -2, 1f))
+        marketTop.addView(txt("M5  ▾", 13f, accent, true))
+        marketCard.addView(marketTop)
+        marketCard.addView(txt("نمودار زنده بازار • کندل ژاپنی • منبع TradingView", 11f, muted))
+        content.addView(marketCard)
+
         val chartWebView = WebView(this).apply {
+            setBackgroundColor(0xFF0B1524.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
             webViewClient = WebViewClient()
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
                 <style>html,body,#tv_chart{margin:0;width:100%;height:100%;background:#0b1524;overflow:hidden}</style>
                 </head><body><div id="tv_chart">
                 <div class="tradingview-widget-container" style="height:100%;width:100%">
-                  <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
-                  <div class="tradingview-widget-copyright" style="font-size:10px;text-align:center;color:#9aa">
-                    <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD chart</a> · TradingView
+                  <div class="tradingview-widget-container__widget" style="height:calc(100% - 24px);width:100%"></div>
+                  <div class="tradingview-widget-copyright" style="font-size:9px;text-align:center;color:#91a4b8">
+                    <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD</a> · TradingView
                   </div>
                   <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
                   {
-                    "autosize": true,
-                    "symbol": "FX:EURUSD",
-                    "interval": "5",
-                    "timezone": "Etc/UTC",
-                    "theme": "dark",
-                    "style": "1",
-                    "locale": "en",
-                    "allow_symbol_change": false,
-                    "hide_side_toolbar": true,
-                    "withdateranges": true,
-                    "hide_volume": true,
-                    "support_host": "https://www.tradingview.com"
+                    "autosize": true, "symbol": "FX:EURUSD", "interval": "5",
+                    "timezone": "Etc/UTC", "theme": "dark", "style": "1",
+                    "locale": "en", "allow_symbol_change": false,
+                    "hide_side_toolbar": false, "withdateranges": true,
+                    "hide_volume": true, "support_host": "https://www.tradingview.com"
                   }
                   </script>
                 </div></div></body></html>
             """.trimIndent()
             loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
         }
-        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(360)).apply {
-            setMargins(0, 4, 0, 14)
+        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(390)).apply {
+            topMargin = dp(6); bottomMargin = dp(10)
         })
 
-        content.addView(label("ثبت دستی کندل OHLC", 18, true))
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val account = card()
+        account.addView(txt("حساب آزمایشی", 13f, muted, true))
+        balanceView = txt("", 23f, Color.WHITE, true)
+        account.addView(balanceView)
+        openView = txt("", 12f, muted)
+        account.addView(openView)
+        content.addView(account)
+
+        val tradePanel = card()
+        tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
+        tradePanel.addView(txt("سفارش‌ها فقط مجازی هستند و به LiteFinance ارسال نمی‌شوند.", 11f, muted))
+        val tradeButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val buy = actionButton("BUY  •  خرید آزمایشی", 0xFF087F65.toInt())
+        val sell = actionButton("SELL  •  فروش آزمایشی", 0xFFB63D50.toInt())
+        tradeButtons.addView(buy, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        tradeButtons.addView(sell, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        tradePanel.addView(tradeButtons)
+        buy.setOnClickListener { openManualTrade("BUY") }
+        sell.setOnClickListener { openManualTrade("SELL") }
+        content.addView(tradePanel)
+
+        val dataPanel = card()
+        dataPanel.addView(txt("داده و تحلیل", 16f, Color.WHITE, true))
+        dataPanel.addView(txt("برای محاسبه EMA50 و ATR14 داده کندلی وارد کنید. نمودار TradingView مستقل از داده‌های داخلی است.", 11f, muted))
+        val inputs1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         oInput = field("Open"); hInput = field("High")
-        row1.addView(oInput, weight()); row1.addView(hInput, weight())
-        content.addView(row1)
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        inputs1.addView(oInput, weight()); inputs1.addView(hInput, weight())
+        dataPanel.addView(inputs1)
+        val inputs2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         lInput = field("Low"); cInput = field("Close")
-        row2.addView(lInput, weight()); row2.addView(cInput, weight())
-        content.addView(row2)
-        val add = Button(this).apply { text = "ثبت کندل و تحلیل" }
-        content.addView(add)
+        inputs2.addView(lInput, weight()); inputs2.addView(cInput, weight())
+        dataPanel.addView(inputs2)
+        val add = actionButton("ثبت کندل و تحلیل", 0xFF246A9B.toInt())
+        dataPanel.addView(add)
         add.setOnClickListener { addCandle() }
-        val importCsv = Button(this).apply { text = "از فایل CSV کندل وارد کن" }
-        content.addView(importCsv)
+        val importCsv = actionButton("واردکردن کندل‌ها از CSV", 0xFF344B63.toInt())
+        dataPanel.addView(importCsv)
         importCsv.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -188,19 +259,70 @@ class MainActivity : Activity() {
             }
             startActivityForResult(intent, 4101)
         }
+        status = txt("برای شروع حداقل ۵۱ کندل وارد کنید.", 12f, accent)
+        dataPanel.addView(status)
+        content.addView(dataPanel)
 
-        status = label("برای شروع حداقل ۵۱ کندل وارد کنید.", 15, true)
-        content.addView(status)
-        content.addView(label("گزارش معاملات آزمایشی", 18, true))
-        history = label("هنوز معامله‌ای ثبت نشده است.", 14, false)
-        content.addView(history)
-        val reset = Button(this).apply { text = "پاک‌کردن داده‌های آزمایشی" }
-        content.addView(reset)
+        val historyPanel = card()
+        historyPanel.addView(txt("تاریخچه معاملات آزمایشی", 16f, Color.WHITE, true))
+        history = txt("هنوز معامله‌ای ثبت نشده است.", 12f, muted)
+        historyPanel.addView(history)
+        val reset = actionButton("پاک‌کردن داده‌های آزمایشی", 0xFF344B63.toInt())
+        historyPanel.addView(reset)
         reset.setOnClickListener {
             candles.clear(); trade = null; balance = 10000.0
             prefs.edit().clear().apply(); refresh()
             status.text = "داده‌های آزمایشی پاک شد."
         }
+        content.addView(historyPanel)
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setBackgroundColor(0xFF0D1B2B.toInt())
+        }
+        listOf("▥\nنمودار", "⇄\nمعامله", "◷\nتاریخچه", "⚙\nتنظیمات").forEachIndexed { index, title ->
+            val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                setOnClickListener {
+                    val target = when (index) {
+                        0 -> marketCard
+                        1 -> tradePanel
+                        2 -> historyPanel
+                        else -> dataPanel
+                    }
+                    scroll.post { scroll.smoothScrollTo(0, target.top) }
+                }
+            }
+            bottom.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(bottom)
+        setContentView(root)
+    }
+
+    private fun openManualTrade(side: String) {
+        if (trade != null) {
+            status.text = "ابتدا معامله باز فعلی را ببندید یا منتظر رسیدن به SL/TP بمانید."
+            return
+        }
+        val price = candles.lastOrNull()?.c
+        if (price == null || candles.size < 15) {
+            status.text = "برای سفارش آزمایشی ابتدا حداقل ۱۵ کندل OHLC وارد کنید."
+            return
+        }
+        val distance = atr(14) * 1.5
+        if (!distance.isFinite() || distance <= 0.0) {
+            status.text = "برای تعیین حد ضرر، داده ATR معتبر نیست."
+            return
+        }
+        val sl = if (side == "BUY") price - distance else price + distance
+        val tp = if (side == "BUY") price + distance * 1.5 else price - distance * 1.5
+        trade = PaperTrade(side, price, sl, tp, 0.01)
+        saveState()
+        refresh()
+        status.text = "معامله $side آزمایشی با حجم 0.01 لات ثبت شد."
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
