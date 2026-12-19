@@ -11,7 +11,7 @@ object MarketDataClient {
     fun fetch(pair: String, interval: String): List<MarketBar> {
         val symbol = pair.uppercase() + "=X"
         val encoded = URLEncoder.encode(symbol, "UTF-8")
-        val range = if (interval == "1d") "6mo" else "5d"
+        val range = when (interval) { "1d" -> "6mo"; "60m" -> "30d"; else -> "5d" }
         val endpoint = "https://query1.finance.yahoo.com/v8/finance/chart/$encoded?range=$range&interval=$interval"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
