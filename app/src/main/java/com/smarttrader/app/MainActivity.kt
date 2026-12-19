@@ -48,6 +48,14 @@ class MainActivity : Activity() {
         root.addView(scroller)
         setContentView(root)
 
+        val banner = ImageView(this).apply {
+            setImageResource(com.smarttrader.app.R.drawable.smart_trader_banner)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            adjustViewBounds = true
+            contentDescription = "SMART TRADER AI market banner"
+        }
+        content.addView(banner, LinearLayout.LayoutParams(-1, 190).apply { setMargins(0, 0, 0, 12) })
+
         content.addView(label("SMART TRADER", 26, true))
         content.addView(label("EURUSD • M5 • PAPER TRADING", 14, true))
         content.addView(label("آزمایشی — بدون اتصال به بروکر و بدون سفارش واقعی", 14, false))
