@@ -3,6 +3,10 @@ package com.smarttrader.app
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Typeface
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Color
+import android.view.View
 import android.view.Gravity
 import android.widget.*
 import android.content.Context
@@ -17,11 +21,77 @@ import kotlin.math.max
 
 data class Candle(val o: Double, val h: Double, val l: Double, val c: Double)
 
+
+private class CandleChartView(context: Context, private val data: List<Candle>) : View(context) {
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(43, 61, 82); strokeWidth = 1f
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(177, 194, 211); textSize = 10f
+    }
+    private val upPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 210, 150); style = Paint.Style.FILL
+    }
+    private val downPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(245, 76, 91); style = Paint.Style.FILL
+    }
+    private val bgPaint = Paint().apply { color = Color.rgb(9, 20, 35) }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        val left = 12f
+        val right = width - 48f
+        val top = 18f
+        val bottom = height - 24f
+        val plotWidth = right - left
+        val plotHeight = bottom - top
+        if (plotWidth <= 0f || plotHeight <= 0f) return
+
+        val visible = data.takeLast(60)
+        if (visible.isEmpty()) {
+            textPaint.textSize = 14f
+            canvas.drawText("پس از ورود کندل‌ها، نمودار نمایش داده می‌شود", left + 8f, height / 2f, textPaint)
+            return
+        }
+
+        val minPrice = visible.minOf { it.l }
+        val maxPrice = visible.maxOf { it.h }
+        val spread = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 0.0001
+        val low = minPrice - spread * 0.08
+        val high = maxPrice + spread * 0.08
+        fun y(price: Double) = (bottom - ((price - low) / (high - low) * plotHeight)).toFloat()
+
+        for (i in 0..4) {
+            val gy = top + plotHeight * i / 4f
+            canvas.drawLine(left, gy, right, gy, gridPaint)
+            val price = high - (high - low) * i / 4.0
+            canvas.drawText(String.format(java.util.Locale.US, "%.5f", price), right + 4f, gy + 4f, textPaint)
+        }
+
+        val step = plotWidth / visible.size
+        val bodyWidth = (step * 0.62f).coerceAtLeast(2f)
+        visible.forEachIndexed { index, candle ->
+            val x = left + step * (index + 0.5f)
+            val paint = if (candle.c >= candle.o) upPaint else downPaint
+            canvas.drawLine(x, y(candle.h), x, y(candle.l), paint)
+            val bodyTop = minOf(y(candle.o), y(candle.c))
+            val bodyBottom = maxOf(y(candle.o), y(candle.c))
+            val bodyHeight = (bodyBottom - bodyTop).coerceAtLeast(2f)
+            canvas.drawRect(x - bodyWidth / 2f, bodyTop, x + bodyWidth / 2f,
+                bodyTop + bodyHeight, paint)
+        }
+        textPaint.textSize = 10f
+        canvas.drawText("${visible.size} candles", left, height - 7f, textPaint)
+    }
+}
+
 class MainActivity : Activity() {
     private val candles = mutableListOf<Candle>()
     private var balance = 10000.0
     private var trade: PaperTrade? = null
     private lateinit var status: TextView
+    private lateinit var chartView: CandleChartView
     private lateinit var history: TextView
     private lateinit var balanceView: TextView
     private lateinit var openView: TextView
@@ -66,6 +136,12 @@ class MainActivity : Activity() {
         balanceView = label("", 20, true); content.addView(balanceView)
         openView = label("", 14, false); content.addView(openView)
 
+        content.addView(label("نمودار کندل‌های واردشده • ۶۰ کندل آخر", 17, true))
+        chartView = CandleChartView(this, candles)
+        content.addView(chartView, LinearLayout.LayoutParams(-1, dp(250)).apply {
+            setMargins(0, 4, 0, 14)
+        })
+
         content.addView(label("ثبت دستی کندل OHLC", 18, true))
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         oInput = field("Open"); hInput = field("High")
@@ -102,7 +178,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun weight() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 4, 4, 4) }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()\n\n    private fun weight() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 4, 4, 4) }
     private fun label(s: String, size: Int, bold: Boolean) = TextView(this).apply {
         text = s; textSize = size.toFloat(); setTextColor(0xFF17212B.toInt())
         if (bold) setTypeface(null, Typeface.BOLD)
@@ -237,8 +313,7 @@ class MainActivity : Activity() {
 
     private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
 
-    private fun refresh() {
-        balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
+    private fun refresh() {\n        if (::chartView.isInitialized) chartView.invalidate()\n        balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
         openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
             ?: "معامله باز: ندارد"
         history.text = prefs.getString("history", "")?.ifBlank { "هنوز معامله‌ای بسته نشده است." }
