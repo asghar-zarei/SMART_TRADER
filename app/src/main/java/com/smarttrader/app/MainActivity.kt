@@ -258,6 +258,43 @@ class MainActivity : Activity() {
         sell.setOnClickListener { openManualTrade("SELL") }
         content.addView(tradePanel)
 
+        val platformPanel = card()
+        platformPanel.addView(txt("حساب کاربری و اتصال بروکرها", 16f, Color.WHITE, true))
+        platformPanel.addView(txt("ساختار چندکاربره آماده‌سازی شده؛ اتصال حساب‌ها پس از راه‌اندازی API امن سرور فعال می‌شود.", 11f, muted))
+        platformPanel.addView(txt("وضعیت کاربر: مهمان / ورود انجام نشده", 12f, 0xFFFFC46B.toInt(), true))
+        platformPanel.addView(txt("حساب‌های معاملاتی", 13f, Color.WHITE, true))
+        platformPanel.addView(txt("MT4  •  هنوز حسابی متصل نشده", 12f, muted))
+        platformPanel.addView(txt("MT5  •  هنوز حسابی متصل نشده", 12f, muted))
+        val platformActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val authButton = actionButton("ثبت‌نام / ورود", 0xFF246A9B.toInt())
+        val brokerButton = actionButton("افزودن بروکر", 0xFF176B61.toInt())
+        platformActions.addView(authButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        platformActions.addView(brokerButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        platformPanel.addView(platformActions)
+        authButton.setOnClickListener {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("حساب SMART TRADER")
+                .setMessage("ثبت‌نام واقعی چندکاربره به سرویس احراز هویت سمت سرور نیاز دارد. تا قبل از تنظیم آدرس API و کلیدهای سرور، هیچ حسابی ساخته نمی‌شود و اطلاعات ورود از شما دریافت نخواهد شد.")
+                .setPositiveButton("متوجه شدم", null)
+                .show()
+        }
+        brokerButton.setOnClickListener {
+            val options = arrayOf("LiteFinance • MT4", "LiteFinance • MT5", "بروکر دیگر • MT4", "بروکر دیگر • MT5")
+            android.app.AlertDialog.Builder(this)
+                .setTitle("افزودن حساب بروکر")
+                .setItems(options) { _, which ->
+                    val choice = options[which]
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("اتصال هنوز فعال نیست")
+                        .setMessage("$choice انتخاب شد. برای اتصال واقعی باید آداپتور رسمی بروکر و سرویس اتصال امن سرور پیکربندی و آزمایش شود. رمز عبور حساب معاملاتی را در این نسخه وارد نکنید.")
+                        .setPositiveButton("باشه", null)
+                        .show()
+                }
+                .setNegativeButton("لغو", null)
+                .show()
+        }
+        content.addView(platformPanel)
+
         val dataPanel = card()
         dataPanel.addView(txt("داده و تحلیل", 16f, Color.WHITE, true))
         dataPanel.addView(txt("برای محاسبه EMA50 و ATR14 داده کندلی وارد کنید. نمودار TradingView مستقل از داده‌های داخلی است.", 11f, muted))
