@@ -1,0 +1,207 @@
+package com.smarttrader.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.Typeface
+import android.view.Gravity
+import android.widget.*
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.max
+
+data class Candle(val o: Double, val h: Double, val l: Double, val c: Double)
+
+class MainActivity : Activity() {
+    private val candles = mutableListOf<Candle>()
+    private var balance = 10000.0
+    private var trade: PaperTrade? = null
+    private lateinit var status: TextView
+    private lateinit var history: TextView
+    private lateinit var balanceView: TextView
+    private lateinit var openView: TextView
+    private lateinit var oInput: EditText
+    private lateinit var hInput: EditText
+    private lateinit var lInput: EditText
+    private lateinit var cInput: EditText
+    private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
+
+    data class PaperTrade(val side: String, val entry: Double, val sl: Double, val tp: Double, val lots: Double)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        loadState()
+        buildUi()
+        refresh()
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 24, 22, 20)
+            setBackgroundColor(0xFFF4F6F8.toInt())
+        }
+        val scroller = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroller.addView(content)
+        root.addView(scroller)
+        setContentView(root)
+
+        content.addView(label("SMART TRADER", 26, true))
+        content.addView(label("EURUSD • M5 • PAPER TRADING", 14, true))
+        content.addView(label("آزمایشی — بدون اتصال به بروکر و بدون سفارش واقعی", 14, false))
+        balanceView = label("", 20, true); content.addView(balanceView)
+        openView = label("", 14, false); content.addView(openView)
+
+        content.addView(label("ثبت دستی کندل OHLC", 18, true))
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        oInput = field("Open"); hInput = field("High")
+        row1.addView(oInput, weight()); row1.addView(hInput, weight())
+        content.addView(row1)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        lInput = field("Low"); cInput = field("Close")
+        row2.addView(lInput, weight()); row2.addView(cInput, weight())
+        content.addView(row2)
+        val add = Button(this).apply { text = "ثبت کندل و تحلیل" }
+        content.addView(add)
+        add.setOnClickListener { addCandle() }
+
+        status = label("برای شروع حداقل ۵۱ کندل وارد کنید.", 15, true)
+        content.addView(status)
+        content.addView(label("گزارش معاملات آزمایشی", 18, true))
+        history = label("هنوز معامله‌ای ثبت نشده است.", 14, false)
+        content.addView(history)
+        val reset = Button(this).apply { text = "پاک‌کردن داده‌های آزمایشی" }
+        content.addView(reset)
+        reset.setOnClickListener {
+            candles.clear(); trade = null; balance = 10000.0
+            prefs.edit().clear().apply(); refresh()
+            status.text = "داده‌های آزمایشی پاک شد."
+        }
+    }
+
+    private fun weight() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 4, 4, 4) }
+    private fun label(s: String, size: Int, bold: Boolean) = TextView(this).apply {
+        text = s; textSize = size.toFloat(); setTextColor(0xFF17212B.toInt())
+        if (bold) setTypeface(null, Typeface.BOLD)
+        setPadding(4, 10, 4, 10)
+    }
+    private fun field(hintText: String) = EditText(this).apply {
+        hint = hintText; textSize = 16f; inputType = 8194
+        setSingleLine(true)
+    }
+
+    private fun addCandle() {
+        try {
+            val candle = Candle(
+                oInput.text.toString().toDouble(),
+                hInput.text.toString().toDouble(),
+                lInput.text.toString().toDouble(),
+                cInput.text.toString().toDouble()
+            )
+            if (candle.l <= 0 || candle.h < max(candle.o, candle.c) ||
+                candle.l > minOf(candle.o, candle.c) || candle.h < candle.l) {
+                status.text = "مقادیر کندل معتبر نیستند."; return
+            }
+            candles.add(candle)
+            if (candles.size > 300) candles.removeAt(0)
+            manageTrade(candle)
+            if (trade == null && candles.size >= 51) evaluateSignal()
+            saveState(); refresh()
+            oInput.text.clear(); hInput.text.clear(); lInput.text.clear(); cInput.text.clear()
+            status.text = "کندل ثبت شد. تعداد داده‌ها: ${candles.size}"
+        } catch (_: Exception) { status.text = "چهار مقدار عددی معتبر وارد کنید." }
+    }
+
+    private fun ema(period: Int): Double {
+        val values = candles.map { it.c }
+        val k = 2.0 / (period + 1)
+        var e = values.take(period).average()
+        for (v in values.drop(period)) e = v * k + e * (1 - k)
+        return e
+    }
+
+    private fun atr(period: Int = 14): Double {
+        val trs = candles.zipWithNext().map { (p, x) ->
+            max(x.h - x.l, max(abs(x.h - p.c), abs(x.l - p.c)))
+        }
+        return trs.takeLast(period).average()
+    }
+
+    private fun evaluateSignal() {
+        val a = atr()
+        if (a <= 0 || candles.size < 51) return
+        val prev = candles[candles.lastIndex - 1]
+        val cur = candles.last()
+        val trend = ema(50)
+        val bull = prev.c < prev.o && cur.c > cur.o && cur.c > prev.o && cur.o < prev.c
+        val bear = prev.c > prev.o && cur.c < cur.o && cur.c < prev.o && cur.o > prev.c
+        val side = when {
+            bull && cur.c > trend -> "BUY"
+            bear && cur.c < trend -> "SELL"
+            else -> return
+        }
+        val riskDistance = a * 1.5
+        val entry = cur.c
+        val sl = if (side == "BUY") entry - riskDistance else entry + riskDistance
+        val tp = if (side == "BUY") entry + riskDistance * 1.5 else entry - riskDistance * 1.5
+        // USD-account approximation: $10 per pip per 1.00 lot; pip = 0.0001.
+        val lots = ((balance * 0.0025) / (riskDistance / 0.0001 * 10.0))
+            .coerceIn(0.01, 100.0)
+        trade = PaperTrade(side, entry, sl, tp, lots)
+        status.text = "سیگنال آزمایشی $side ایجاد شد."
+    }
+
+    private fun manageTrade(c: Candle) {
+        val t = trade ?: return
+        val slHit = if (t.side == "BUY") c.l <= t.sl else c.h >= t.sl
+        val tpHit = if (t.side == "BUY") c.h >= t.tp else c.l <= t.tp
+        if (!slHit && !tpHit) return
+        // Conservative rule: if both levels are touched in one candle, count SL first.
+        val exit = if (slHit) t.sl else t.tp
+        val direction = if (t.side == "BUY") 1 else -1
+        val pnl = (exit - t.entry) * direction / 0.0001 * 10.0 * t.lots
+        balance += pnl
+        val line = "${t.side} | Entry ${fmt(t.entry)} | Exit ${fmt(exit)} | P/L ${fmt(pnl)} USD"
+        val old = prefs.getString("history", "") ?: ""
+        prefs.edit().putString("history", (line + "\n" + old).take(5000)).apply()
+        trade = null
+    }
+
+    private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
+
+    private fun refresh() {
+        balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
+        openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
+            ?: "معامله باز: ندارد"
+        history.text = prefs.getString("history", "")?.ifBlank { "هنوز معامله‌ای بسته نشده است." }
+            ?: "هنوز معامله‌ای بسته نشده است."
+    }
+
+    private fun saveState() {
+        val arr = JSONArray()
+        candles.forEach { arr.put(JSONObject().put("o",it.o).put("h",it.h).put("l",it.l).put("c",it.c)) }
+        val ed = prefs.edit().putString("candles", arr.toString()).putFloat("balance", balance.toFloat())
+            .putBoolean("hasTrade", trade != null)
+        trade?.let { ed.putString("trade", JSONObject().put("side",it.side).put("entry",it.entry)
+            .put("sl",it.sl).put("tp",it.tp).put("lots",it.lots).toString()) }
+        ed.apply()
+    }
+
+    private fun loadState() {
+        balance = prefs.getFloat("balance", 10000f).toDouble()
+        try {
+            val arr = JSONArray(prefs.getString("candles", "[]"))
+            for (i in 0 until arr.length()) {
+                val x = arr.getJSONObject(i)
+                candles.add(Candle(x.getDouble("o"),x.getDouble("h"),x.getDouble("l"),x.getDouble("c")))
+            }
+            if (prefs.getBoolean("hasTrade", false)) {
+                val x = JSONObject(prefs.getString("trade", "{}") ?: "{}")
+                trade = PaperTrade(x.getString("side"),x.getDouble("entry"),x.getDouble("sl"),
+                    x.getDouble("tp"),x.getDouble("lots"))
+            }
+        } catch (_: Exception) { candles.clear(); trade = null }
+    }
+}
