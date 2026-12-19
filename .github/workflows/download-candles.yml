@@ -31,7 +31,7 @@ jobs:
       - name: Download EURUSD M5 Bid candles
         run: |
           npx --yes dukascopy-node -i eurusd \
-            -from "${{ inputs.date_from }}" -to "${{ inputs.date_to }}" \
+            -from "${{ inputs.date_from || '2026-12-18' }}" -to "${{ inputs.date_to || '2026-12-19' }}" \
             -t m5 -p bid -f csv -dir market-data \
             -fn EURUSD_M5_BID --retries 3 --retry-pause 1500 \
             --batch-size 4 --batch-pause 1500 --cache
