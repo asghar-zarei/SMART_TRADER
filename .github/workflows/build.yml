@@ -24,7 +24,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug -PSUPABASE_URL='${{ vars.SUPABASE_URL }}' -PSUPABASE_ANON_KEY='${{ vars.SUPABASE_ANON_KEY }}'
       - name: Verify APK exists
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK artifact
