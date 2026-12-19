@@ -118,6 +118,12 @@ class MainActivity : Activity() {
     private lateinit var lInput: EditText
     private lateinit var cInput: EditText
     private lateinit var userStatus: TextView
+    private lateinit var marketDataStatus: TextView
+    private lateinit var analysisView: TextView
+    private lateinit var buyButton: Button
+    private lateinit var sellButton: Button
+    private var marketBars: List<MarketBar> = emptyList()
+    private var marketLoadInProgress = false
     private var authToken: String? = null
     private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
 
@@ -130,6 +136,7 @@ class MainActivity : Activity() {
         authToken = readSecureValue("access_token")
         buildUi()
         refresh()
+        loadMarketData()
     }
 
     private fun buildUi() {
@@ -201,7 +208,12 @@ class MainActivity : Activity() {
         marketTop.addView(pairPicker)
         pairPicker.setOnClickListener { showPairPicker() }
         marketCard.addView(marketTop)
-        marketCard.addView(txt("نمودار زنده بازار • کندل ژاپنی • منبع TradingView", 11f, muted))
+        marketCard.addView(txt("نمودار بازار از TradingView؛ فید تحلیلی مستقل برای موتور آزمایشی", 11f, muted))
+        marketDataStatus = txt("در انتظار دریافت دادهٔ قیمت...", 11f, 0xFFFFC46B.toInt())
+        marketCard.addView(marketDataStatus)
+        val refreshMarket = actionButton("به‌روزرسانی قیمت و کندل‌ها", 0xFF176B61.toInt())
+        refreshMarket.setOnClickListener { loadMarketData() }
+        marketCard.addView(refreshMarket)
         content.addView(marketCard)
 
         val timeframeBar = LinearLayout(this).apply {
@@ -267,6 +279,12 @@ class MainActivity : Activity() {
         riskButton.setOnClickListener { showRiskCalculator() }
         content.addView(account)
 
+        val analyticsPanel = card()
+        analyticsPanel.addView(txt("تحلیل تکنیکال و اسکن وضعیت نماد", 16f, Color.WHITE, true))
+        analysisView = txt("پس از دریافت کندل‌ها، EMA50، RSI14، ATR14 و جهت روند محاسبه می‌شوند.", 12f, muted)
+        analyticsPanel.addView(analysisView)
+        content.addView(analyticsPanel)
+
         val tradePanel = card()
         tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
         tradePanel.addView(txt("حالت آزمایشی؛ سفارش واقعی به بروکر ارسال نمی‌شود.", 11f, muted))
@@ -274,8 +292,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val buy = actionButton("BUY  •  خرید آزمایشی", 0xFF087F65.toInt())
-        val sell = actionButton("SELL  •  فروش آزمایشی", 0xFFB63D50.toInt())
+        buyButton = actionButton("BUY  •  خرید آزمایشی", 0xFF087F65.toInt())
+        sellButton = actionButton("SELL  •  فروش آزمایشی", 0xFFB63D50.toInt())
+        val buy = buyButton
+        val sell = sellButton
         tradeButtons.addView(buy, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         tradeButtons.addView(sell, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         tradePanel.addView(tradeButtons)
@@ -283,6 +303,8 @@ class MainActivity : Activity() {
         sell.isEnabled = false
         buy.alpha = 0.55f
         sell.alpha = 0.55f
+        buy.setOnClickListener { openManualTrade("BUY") }
+        sell.setOnClickListener { openManualTrade("SELL") }
         content.addView(tradePanel)
 
         val platformPanel = card()
@@ -317,7 +339,7 @@ class MainActivity : Activity() {
         }
         content.addView(platformPanel)
 
-        status = txt("نمودار EURUSD از TradingView بارگذاری می‌شود. دکمه‌های معامله تا اتصال فید قیمت به موتور آزمایشی غیرفعال‌اند.", 11f, accent)
+        status = txt("قیمت مستقل از Yahoo Finance دریافت می‌شود؛ سفارش‌ها فقط در حساب مجازی ثبت می‌شوند.", 11f, accent)
         content.addView(status)
 
         val historyPanel = card()
@@ -509,6 +531,72 @@ class MainActivity : Activity() {
 
     private fun clearSecureSession() {
         prefs.edit().remove("secure_access_token").remove("secure_refresh_token").apply()
+    }
+
+    private fun loadMarketData() {
+        if (marketLoadInProgress) return
+        marketLoadInProgress = true
+        marketDataStatus.text = "در حال دریافت کندل‌های $selectedPair از فید بازار..."
+        Thread {
+            try {
+                val interval = when (chartInterval) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60" -> "60m"; "240" -> "60m"; else -> "1d" }
+                val fetched = MarketDataClient.fetch(selectedPair, interval)
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    marketBars = fetched
+                    candles.clear()
+                    fetched.forEach { candles.add(Candle(it.open, it.high, it.low, it.close)) }
+                    while (candles.size > 300) candles.removeAt(0)
+                    saveState()
+                    updateMarketAnalytics()
+                    marketDataStatus.text = "فید قیمت فعال • $selectedPair • ${fetched.size} کندل • آخرین قیمت: ${fmt(fetched.last().close)} • زمان: ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(fetched.last().time * 1000))}"
+                    buyButton.isEnabled = candles.size >= 15
+                    sellButton.isEnabled = candles.size >= 15
+                    buyButton.alpha = if (buyButton.isEnabled) 1f else 0.55f
+                    sellButton.alpha = if (sellButton.isEnabled) 1f else 0.55f
+                    status.text = "دادهٔ بازار دریافت شد. معاملات همچنان مجازی هستند و قیمت بروکر متصل نیست."
+                    refresh()
+                    marketLoadInProgress = false
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    marketDataStatus.text = "دریافت قیمت ناموفق: ${e.message ?: "خطای شبکه"}"
+                    analysisView.text = "تحلیل قابل اتکا در دسترس نیست؛ فید قیمت دریافت نشد."
+                    buyButton.isEnabled = false; sellButton.isEnabled = false
+                    buyButton.alpha = 0.55f; sellButton.alpha = 0.55f
+                    marketLoadInProgress = false
+                }
+            }
+        }.start()
+    }
+
+    private fun updateMarketAnalytics() {
+        if (candles.size < 55) { analysisView.text = "برای EMA50 حداقل ۵۵ کندل معتبر لازم است."; return }
+        val ema = ema(50)
+        val rsi = calculateRsi(14)
+        val atrValue = atr(14)
+        val last = candles.last().c
+        val trend = if (last > ema) "صعودی" else if (last < ema) "نزولی" else "خنثی"
+        val momentum = when { rsi >= 70 -> "اشباع خرید"; rsi <= 30 -> "اشباع فروش"; rsi > 55 -> "مومنتوم مثبت"; rsi < 45 -> "مومنتوم منفی"; else -> "خنثی" }
+        val signal = when {
+            last > ema && rsi in 50.0..69.9 -> "تمایل صعودی؛ تأیید ورود لازم است"
+            last < ema && rsi in 30.1..50.0 -> "تمایل نزولی؛ تأیید ورود لازم است"
+            else -> "بدون سیگنال قطعی"
+        }
+        analysisView.text = "روند نسبت به EMA50: $trend\nEMA50: ${fmt(ema)}\nRSI14: ${String.format(java.util.Locale.US, "%.1f", rsi)} • $momentum\nATR14: ${fmt(atrValue)}\nارزیابی: $signal\nاین خروجی تحلیل کمکی است، نه توصیه یا تضمین معامله."
+    }
+
+    private fun calculateRsi(period: Int): Double {
+        val closes = candles.map { it.c }
+        if (closes.size <= period) return 50.0
+        var gains = 0.0; var losses = 0.0
+        for (i in closes.size - period until closes.size) {
+            val change = closes[i] - closes[i - 1]
+            if (change > 0) gains += change else losses -= change
+        }
+        if (losses == 0.0) return 100.0
+        val rs = (gains / period) / (losses / period)
+        return 100.0 - (100.0 / (1.0 + rs))
     }
 
     private fun openManualTrade(side: String) {
