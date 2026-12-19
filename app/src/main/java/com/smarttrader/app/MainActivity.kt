@@ -549,7 +549,7 @@ class MainActivity : Activity() {
         )
         val search = EditText(this).apply {
             hint = "جست‌وجوی نماد؛ مثل GBPJPY"
-            singleLine = true
+            isSingleLine = true
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val list = ListView(this)
