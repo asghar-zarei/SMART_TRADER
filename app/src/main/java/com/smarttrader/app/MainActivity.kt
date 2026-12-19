@@ -120,6 +120,7 @@ class MainActivity : Activity() {
     private lateinit var userStatus: TextView
     private lateinit var marketDataStatus: TextView
     private lateinit var analysisView: TextView
+    private lateinit var scannerView: TextView
     private lateinit var buyButton: Button
     private lateinit var sellButton: Button
     private var marketBars: List<MarketBar> = emptyList()
@@ -284,6 +285,11 @@ class MainActivity : Activity() {
         analyticsPanel.addView(txt("تحلیل تکنیکال و اسکن وضعیت نماد", 16f, Color.WHITE, true))
         analysisView = txt("پس از دریافت کندل‌ها، EMA50، RSI14، ATR14 و جهت روند محاسبه می‌شوند.", 12f, muted)
         analyticsPanel.addView(analysisView)
+        val scanButton = actionButton("اسکن جفت‌ارزهای اصلی و قدرت ارزها", 0xFF246A9B.toInt())
+        scanButton.setOnClickListener { runMajorPairScanner() }
+        analyticsPanel.addView(scanButton)
+        scannerView = txt("اسکن بازار هنوز اجرا نشده است.", 12f, muted)
+        analyticsPanel.addView(scannerView)
         content.addView(analyticsPanel)
 
         val tradePanel = card()
@@ -540,10 +546,20 @@ class MainActivity : Activity() {
         marketDataStatus.text = "در حال دریافت کندل‌های $selectedPair از فید بازار..."
         Thread {
             try {
-                val interval = when (chartInterval) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60" -> "60m"; "240" -> "60m"; else -> "1d" }
-                val fetched = MarketDataClient.fetch(selectedPair, interval)
+                val requestedPair = selectedPair
+                val requestedTimeframe = chartInterval
+                val interval = when (requestedTimeframe) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60", "240" -> "60m"; else -> "1d" }
+                val rawBars = MarketDataClient.fetch(requestedPair, interval)
+                val fetched = if (requestedTimeframe == "240") rawBars.chunked(4).filter { it.size == 4 }.map { group ->
+                    MarketBar(group.last().time, group.first().open, group.maxOf { it.high }, group.minOf { it.low }, group.last().close)
+                } else rawBars
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
+                    if (selectedPair != requestedPair || chartInterval != requestedTimeframe) {
+                        marketLoadInProgress = false
+                        loadMarketData()
+                        return@runOnUiThread
+                    }
                     marketBars = fetched
                     candles.clear()
                     fetched.forEach { candles.add(Candle(it.open, it.high, it.low, it.close)) }
@@ -567,6 +583,41 @@ class MainActivity : Activity() {
                     buyButton.alpha = 0.55f; sellButton.alpha = 0.55f
                     marketLoadInProgress = false
                 }
+            }
+        }.start()
+    }
+
+    private fun runMajorPairScanner() {
+        scannerView.text = "در حال اسکن ۷ جفت‌ارز اصلی؛ دریافت داده از منبع عمومی..."
+        Thread {
+            val pairs = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
+            val changes = linkedMapOf<String, Double>()
+            val errors = mutableListOf<String>()
+            for (pair in pairs) {
+                try {
+                    val bars = MarketDataClient.fetch(pair, "60m")
+                    val first = bars[maxOf(0, bars.size - 25)].close
+                    val last = bars.last().close
+                    changes[pair] = (last / first - 1.0) * 100.0
+                } catch (_: Exception) { errors.add(pair) }
+            }
+            val strength = mutableMapOf<String, MutableList<Double>>()
+            changes.forEach { (pair, change) ->
+                val base = pair.substring(0, 3); val quote = pair.substring(3, 6)
+                strength.getOrPut(base) { mutableListOf() }.add(change)
+                strength.getOrPut(quote) { mutableListOf() }.add(-change)
+            }
+            val ranked = strength.mapValues { (_, values) -> values.average() }.entries.sortedByDescending { it.value }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                val pairLines = changes.entries.sortedByDescending { it.value }.joinToString("\n") {
+                    "${it.key}: ${if (it.value >= 0) "+" else ""}${String.format(java.util.Locale.US, "%.2f", it.value)}%"
+                }
+                val strengthLine = ranked.joinToString("  •  ") {
+                    "${it.key} ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
+                }
+                scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از کندل‌های یک‌ساعته):\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
+                    if (errors.isNotEmpty()) "\nداده دریافت نشد: ${errors.joinToString()}" else ""
             }
         }.start()
     }
