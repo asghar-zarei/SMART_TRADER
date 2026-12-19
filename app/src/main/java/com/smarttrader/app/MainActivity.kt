@@ -262,6 +262,9 @@ class MainActivity : Activity() {
         account.addView(balanceView)
         openView = txt("", 12f, muted)
         account.addView(openView)
+        val riskButton = actionButton("ماشین‌حساب مدیریت ریسک", 0xFF246A9B.toInt())
+        account.addView(riskButton)
+        riskButton.setOnClickListener { showRiskCalculator() }
         content.addView(account)
 
         val tradePanel = card()
@@ -298,14 +301,14 @@ class MainActivity : Activity() {
         platformPanel.addView(platformActions)
         authButton.setOnClickListener { showAuthDialog() }
         brokerButton.setOnClickListener {
-            val options = arrayOf("LiteFinance • MT4", "LiteFinance • MT5", "بروکر دیگر • MT4", "بروکر دیگر • MT5")
+            val options = arrayOf("حساب آزمایشی MT4", "حساب آزمایشی MT5", "اتصال API رسمی بروکر", "حساب فقط‌خواندنی")
             android.app.AlertDialog.Builder(this)
                 .setTitle("افزودن حساب بروکر")
                 .setItems(options) { _, which ->
                     val choice = options[which]
                     android.app.AlertDialog.Builder(this)
                         .setTitle("اتصال هنوز فعال نیست")
-                        .setMessage("$choice انتخاب شد. برای اتصال واقعی باید آداپتور رسمی بروکر و سرویس اتصال امن سرور پیکربندی و آزمایش شود. رمز عبور حساب معاملاتی را در این نسخه وارد نکنید.")
+                        .setMessage("$choice انتخاب شد. SMART TRADER به بروکر خاصی وابسته نیست. اتصال واقعی فقط پس از پیاده‌سازی و آزمایش API رسمی یا درگاه مجاز همان بروکر فعال می‌شود. رمز عبور معاملاتی را داخل این نسخه وارد نکنید.")
                         .setPositiveButton("باشه", null)
                         .show()
                 }
@@ -529,6 +532,65 @@ class MainActivity : Activity() {
         saveState()
         refresh()
         status.text = "معامله $side آزمایشی با حجم 0.01 لات ثبت شد."
+    }
+
+    private fun showRiskCalculator() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun numberField(label: String, value: String): EditText {
+            box.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(0xFF91A4B8.toInt())
+                setPadding(0, dp(7), 0, dp(2))
+            })
+            return EditText(this).apply {
+                setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(value)
+            }.also { box.addView(it) }
+        }
+        val balanceField = numberField("موجودی حساب (دلار)", String.format(java.util.Locale.US, "%.2f", balance))
+        val riskField = numberField("ریسک هر معامله (درصد)", "1")
+        val stopField = numberField("فاصله حد ضرر (پیپ)", "20")
+        val pipField = numberField("ارزش هر پیپ برای یک لات (دلار)", "10")
+        val result = TextView(this).apply {
+            text = "حجم معامله پس از محاسبه نمایش داده می‌شود."
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        box.addView(result)
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("ماشین‌حساب مدیریت ریسک")
+            .setView(box)
+            .setNegativeButton("بستن", null)
+            .setPositiveButton("محاسبه", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                try {
+                    val capital = balanceField.text.toString().toDouble()
+                    val riskPct = riskField.text.toString().toDouble()
+                    val stopPips = stopField.text.toString().toDouble()
+                    val pipValue = pipField.text.toString().toDouble()
+                    require(capital > 0 && riskPct > 0 && riskPct <= 100 && stopPips > 0 && pipValue > 0)
+                    val riskCash = capital * riskPct / 100.0
+                    val rawLots = riskCash / (stopPips * pipValue)
+                    val lots = (kotlin.math.floor(rawLots * 100.0) / 100.0).coerceAtMost(100.0)
+                    val actualRisk = lots * stopPips * pipValue
+                    result.text = "حجم پیشنهادی: %.2f لات\nحداکثر زیان برآوردی: $%.2f\nریسک هدف: $%.2f".format(
+                        java.util.Locale.US, lots, actualRisk, riskCash
+                    ) + "\n\nارزش پیپ را متناسب با نماد و ارز حساب تنظیم کنید. کارمزد، لغزش و گپ در این محاسبه نیست."
+                } catch (_: Exception) {
+                    result.text = "مقادیر معتبر و بزرگ‌تر از صفر وارد کنید؛ درصد ریسک باید حداکثر ۱۰۰ باشد."
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showPairPicker() {
