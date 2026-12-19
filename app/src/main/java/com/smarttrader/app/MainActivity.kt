@@ -582,7 +582,7 @@ class MainActivity : Activity() {
                     val rawLots = riskCash / (stopPips * pipValue)
                     val lots = (kotlin.math.floor(rawLots * 100.0) / 100.0).coerceAtMost(100.0)
                     val actualRisk = lots * stopPips * pipValue
-                    result.text = "حجم پیشنهادی: %.2f لات\nحداکثر زیان برآوردی: $%.2f\nریسک هدف: $%.2f".format(
+                    result.text = "حجم پیشنهادی: %.2f لات\nحداکثر زیان برآوردی: \$%.2f\nریسک هدف: \$%.2f".format(
                         java.util.Locale.US, lots, actualRisk, riskCash
                     ) + "\n\nارزش پیپ را متناسب با نماد و ارز حساب تنظیم کنید. کارمزد، لغزش و گپ در این محاسبه نیست."
                 } catch (_: Exception) {
