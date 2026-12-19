@@ -1,6 +1,9 @@
 name: Download EURUSD M5 candles
 
 on:
+  push:
+    paths:
+      - '.github/workflows/download-candles.yml'
   workflow_dispatch:
     inputs:
       date_from:
