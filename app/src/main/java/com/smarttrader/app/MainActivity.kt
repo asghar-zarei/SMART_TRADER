@@ -20,6 +20,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.max
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.OutputStreamWriter
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
 
 data class Candle(val o: Double, val h: Double, val l: Double, val c: Double)
 
@@ -102,6 +112,8 @@ class MainActivity : Activity() {
     private lateinit var hInput: EditText
     private lateinit var lInput: EditText
     private lateinit var cInput: EditText
+    private lateinit var userStatus: TextView
+    private var authToken: String? = null
     private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
 
     data class PaperTrade(val side: String, val entry: Double, val sl: Double, val tp: Double, val lots: Double)
@@ -109,6 +121,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadState()
+        authToken = readSecureValue("access_token")
         buildUi()
         refresh()
     }
@@ -261,7 +274,8 @@ class MainActivity : Activity() {
         val platformPanel = card()
         platformPanel.addView(txt("حساب کاربری و اتصال بروکرها", 16f, Color.WHITE, true))
         platformPanel.addView(txt("ساختار چندکاربره آماده‌سازی شده؛ اتصال حساب‌ها پس از راه‌اندازی API امن سرور فعال می‌شود.", 11f, muted))
-        platformPanel.addView(txt("وضعیت کاربر: مهمان / ورود انجام نشده", 12f, 0xFFFFC46B.toInt(), true))
+        userStatus = txt(if (authToken.isNullOrBlank()) "وضعیت کاربر: مهمان / ورود انجام نشده" else "وضعیت کاربر: نشست ذخیره‌شده؛ اعتبارسنجی سرور لازم است", 12f, 0xFFFFC46B.toInt(), true)
+        platformPanel.addView(userStatus)
         platformPanel.addView(txt("حساب‌های معاملاتی", 13f, Color.WHITE, true))
         platformPanel.addView(txt("MT4  •  هنوز حسابی متصل نشده", 12f, muted))
         platformPanel.addView(txt("MT5  •  هنوز حسابی متصل نشده", 12f, muted))
@@ -271,13 +285,7 @@ class MainActivity : Activity() {
         platformActions.addView(authButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         platformActions.addView(brokerButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         platformPanel.addView(platformActions)
-        authButton.setOnClickListener {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("حساب SMART TRADER")
-                .setMessage("ثبت‌نام واقعی چندکاربره به سرویس احراز هویت سمت سرور نیاز دارد. تا قبل از تنظیم آدرس API و کلیدهای سرور، هیچ حسابی ساخته نمی‌شود و اطلاعات ورود از شما دریافت نخواهد شد.")
-                .setPositiveButton("متوجه شدم", null)
-                .show()
-        }
+        authButton.setOnClickListener { showAuthDialog() }
         brokerButton.setOnClickListener {
             val options = arrayOf("LiteFinance • MT4", "LiteFinance • MT5", "بروکر دیگر • MT4", "بروکر دیگر • MT5")
             android.app.AlertDialog.Builder(this)
@@ -359,6 +367,158 @@ class MainActivity : Activity() {
         }
         root.addView(bottom)
         setContentView(root)
+    }
+
+
+    private fun showAuthDialog() {
+        if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_ANON_KEY.isBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("راه‌اندازی سرویس حساب کاربری")
+                .setMessage("اتصال احراز هویت هنوز پیکربندی نشده است. ابتدا یک پروژه Supabase بسازید، فایل backend/supabase/schema.sql را در SQL Editor اجرا کنید و مقادیر SUPABASE_URL و SUPABASE_ANON_KEY را در تنظیمات ساخت امن پروژه قرار دهید. کلید service_role را هرگز در اپ قرار ندهید.")
+                .setPositiveButton("متوجه شدم", null).show()
+            return
+        }
+        val choices = arrayOf("ثبت‌نام", "ورود", "خروج از حساب")
+        android.app.AlertDialog.Builder(this).setTitle("حساب SMART TRADER")
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> showCredentialsDialog(true)
+                    1 -> showCredentialsDialog(false)
+                    2 -> {
+                        authToken = null
+                        clearSecureSession()
+                        userStatus.text = "وضعیت کاربر: مهمان"
+                        status.text = "از حساب خارج شدید."
+                    }
+                }
+            }.show()
+    }
+
+    private fun showCredentialsDialog(register: Boolean) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val email = EditText(this).apply {
+            hint = "ایمیل"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val password = EditText(this).apply {
+            hint = "رمز عبور (حداقل ۶ کاراکتر)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(email)
+        box.addView(password)
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(if (register) "ایجاد حساب" else "ورود به حساب")
+            .setView(box)
+            .setNegativeButton("لغو", null)
+            .setPositiveButton(if (register) "ثبت‌نام" else "ورود", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val e = email.text.toString().trim()
+                val p = password.text.toString()
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches() || p.length < 6) {
+                    Toast.makeText(this, "ایمیل معتبر و رمز حداقل ۶ کاراکتری وارد کنید.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                dialog.getButton(-1).isEnabled = false
+                performAuth(e, p, register) { ok, message ->
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        dialog.dismiss()
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        status.text = message
+                        if (ok) userStatus.text = "وضعیت کاربر: وارد شده"
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun performAuth(email: String, password: String, register: Boolean, done: (Boolean, String) -> Unit) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+                val endpoint = if (register) "$base/auth/v1/signup" else "$base/auth/v1/token?grant_type=password"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                }
+                val payload = JSONObject().put("email", email).put("password", password).toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                val json = JSONObject(body)
+                if (code in 200..299) {
+                    val token = json.optString("access_token")
+                    val refresh = json.optString("refresh_token")
+                    if (token.isNotBlank()) {
+                        authToken = token
+                        writeSecureValue("access_token", token)
+                        if (refresh.isNotBlank()) writeSecureValue("refresh_token", refresh)
+                        done(true, if (register) "حساب ایجاد شد و ورود انجام شد." else "ورود موفق بود.")
+                    } else {
+                        done(true, "درخواست ثبت‌نام پذیرفته شد. اگر تأیید ایمیل فعال باشد، ایمیل را تأیید و سپس وارد شوید.")
+                    }
+                } else {
+                    val detail = json.optString("msg").ifBlank { json.optString("message") }
+                    done(false, detail.ifBlank { "خطای سرویس احراز هویت (HTTP $code)." })
+                }
+            } catch (e: Exception) {
+                done(false, "ارتباط با سرویس حساب کاربری برقرار نشد: ${e.message ?: "خطای شبکه"}")
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun sessionKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "SMART_TRADER_SESSION_KEY"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun writeSecureValue(name: String, value: String) {
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, sessionKey())
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val packed = cipher.iv + encrypted
+            prefs.edit().putString("secure_$name", Base64.getEncoder().encodeToString(packed)).apply()
+        } catch (_: Exception) { status.text = "ذخیره امن نشست ممکن نشد؛ دوباره وارد شوید." }
+    }
+
+    private fun readSecureValue(name: String): String? {
+        return try {
+            val raw = prefs.getString("secure_$name", null) ?: return null
+            val packed = Base64.getDecoder().decode(raw)
+            if (packed.size <= 12) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, sessionKey(),
+                javax.crypto.spec.GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+
+    private fun clearSecureSession() {
+        prefs.edit().remove("secure_access_token").remove("secure_refresh_token").apply()
     }
 
     private fun openManualTrade(side: String) {
