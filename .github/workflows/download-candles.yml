@@ -1,0 +1,51 @@
+name: Download EURUSD M5 candles
+
+on:
+  workflow_dispatch:
+    inputs:
+      date_from:
+        description: "Start date (UTC, inclusive)"
+        required: true
+        default: "2026-12-18"
+        type: string
+      date_to:
+        description: "End date (UTC, exclusive)"
+        required: true
+        default: "2026-12-19"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download EURUSD M5 Bid candles
+        run: |
+          npx --yes dukascopy-node -i eurusd \
+            -from "${{ inputs.date_from }}" -to "${{ inputs.date_to }}" \
+            -t m5 -p bid -f csv -dir market-data \
+            -fn EURUSD_M5_BID --retries 3 --retry-pause 1500 \
+            --batch-size 4 --batch-pause 1500 --cache
+      - name: Validate CSV
+        run: |
+          set -e
+          FILE="$(find market-data -maxdepth 1 -type f -name '*.csv' | head -n 1)"
+          test -n "$FILE"
+          test -s "$FILE"
+          echo "CSV_FILE=$FILE" >> "$GITHUB_ENV"
+          echo "Rows: $(($(wc -l < "$FILE") - 1))"
+          head -n 3 "$FILE"
+          test "$(wc -l < "$FILE")" -gt 1
+      - name: Upload candle CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: EURUSD-M5-BID-candles
+          path: ${{ env.CSV_FILE }}
+          if-no-files-found: error
+          retention-days: 30
