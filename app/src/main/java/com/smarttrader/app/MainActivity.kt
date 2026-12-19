@@ -178,7 +178,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()\n\n    private fun weight() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 4, 4, 4) }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun weight() = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 4, 4, 4) }
     private fun label(s: String, size: Int, bold: Boolean) = TextView(this).apply {
         text = s; textSize = size.toFloat(); setTextColor(0xFF17212B.toInt())
         if (bold) setTypeface(null, Typeface.BOLD)
@@ -313,7 +314,9 @@ class MainActivity : Activity() {
 
     private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
 
-    private fun refresh() {\n        if (::chartView.isInitialized) chartView.invalidate()\n        balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
+    private fun refresh() {
+        if (::chartView.isInitialized) chartView.invalidate()
+        balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
         openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
             ?: "معامله باز: ندارد"
         history.text = prefs.getString("history", "")?.ifBlank { "هنوز معامله‌ای بسته نشده است." }
