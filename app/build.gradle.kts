@@ -13,7 +13,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "SUPABASE_URL", "\"${(project.findProperty("SUPABASE_URL") as String? ?: "")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${(project.findProperty("SUPABASE_ANON_KEY") as String? ?: "")}\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
