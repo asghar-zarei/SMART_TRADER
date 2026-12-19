@@ -34,7 +34,9 @@ import java.security.KeyStore
 data class Candle(val o: Double, val h: Double, val l: Double, val c: Double)
 
 
-private class CandleChartView(context: Context, private val data: List<Candle>) : View(context) {
+private class CandleChartView(context: Context) : View(context) {
+    private var data: List<Candle> = emptyList()
+    fun setCandles(values: List<Candle>) { data = values.toList(); invalidate() }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(43, 61, 82); strokeWidth = 1f
     }
@@ -101,7 +103,7 @@ private class CandleChartView(context: Context, private val data: List<Candle>) 
 class MainActivity : Activity() {
     private val candles = mutableListOf<Candle>()
     private var chartInterval = "5"
-    private lateinit var chartWebView: WebView
+    private lateinit var candleChartView: CandleChartView
     private var balance = 10000.0
     private var trade: PaperTrade? = null
     private lateinit var status: TextView
@@ -225,7 +227,7 @@ class MainActivity : Activity() {
                             cornerRadius = dp(6).toFloat()
                         }
                     }
-                    loadTradingViewChart(chartWebView, chartInterval)
+                    candleChartView.invalidate()
                 }
             }
             timeframeButtons[interval] = button
@@ -234,16 +236,13 @@ class MainActivity : Activity() {
             })
         }
         content.addView(timeframeBar)
-        chartWebView = WebView(this).apply {
-            setBackgroundColor(0xFF0B1524.toInt())
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.allowContentAccess = false
-            webViewClient = WebViewClient()
+        val chartCaption = txt("نمودار کندلی داخلی • فقط بر اساس OHLC واردشده؛ بدون ادعای قیمت زنده", 10f, muted)
+        content.addView(chartCaption)
+        candleChartView = CandleChartView(this).apply {
+            setCandles(candles)
+            contentDescription = "نمودار کندلی OHLC آزمایشی"
         }
-        loadTradingViewChart(chartWebView, chartInterval)
-        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
+        content.addView(candleChartView, LinearLayout.LayoutParams(-1, dp(330)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
 
@@ -305,7 +304,7 @@ class MainActivity : Activity() {
 
         val dataPanel = card()
         dataPanel.addView(txt("داده و تحلیل", 16f, Color.WHITE, true))
-        dataPanel.addView(txt("برای محاسبه EMA50 و ATR14 داده کندلی وارد کنید. نمودار TradingView مستقل از داده‌های داخلی است.", 11f, muted))
+        dataPanel.addView(txt("کندل‌های ثبت‌شده در همین نمودار و در محاسبه EMA50 و ATR14 استفاده می‌شوند. داده‌ها را دستی یا با CSV وارد کنید؛ تا اتصال منبع مجاز بازار، نمودار زنده نیست.", 11f, muted))
         val inputs1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         oInput = field("Open"); hInput = field("High")
         inputs1.addView(oInput, weight()); inputs1.addView(hInput, weight())
@@ -705,6 +704,7 @@ class MainActivity : Activity() {
     private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.5f", v)
 
     private fun refresh() {
+        if (::candleChartView.isInitialized) candleChartView.setCandles(candles)
         balanceView.text = "موجودی مجازی: $" + String.format(java.util.Locale.US, "%.2f", balance)
         openView.text = trade?.let { "معامله باز: ${it.side} | SL ${fmt(it.sl)} | TP ${fmt(it.tp)}" }
             ?: "معامله باز: ندارد"
