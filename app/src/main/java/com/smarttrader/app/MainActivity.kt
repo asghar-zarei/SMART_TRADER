@@ -269,8 +269,10 @@ class MainActivity : Activity() {
         tradeButtons.addView(buy, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         tradeButtons.addView(sell, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
         tradePanel.addView(tradeButtons)
-        buy.setOnClickListener { openManualTrade("BUY") }
-        sell.setOnClickListener { openManualTrade("SELL") }
+        buy.isEnabled = false
+        sell.isEnabled = false
+        buy.alpha = 0.55f
+        sell.alpha = 0.55f
         content.addView(tradePanel)
 
         val platformPanel = card()
@@ -305,7 +307,7 @@ class MainActivity : Activity() {
         }
         content.addView(platformPanel)
 
-        status = txt("نمودار EURUSD از TradingView بارگذاری می‌شود. معاملات فعلاً آزمایشی هستند.", 11f, accent)
+        status = txt("نمودار EURUSD از TradingView بارگذاری می‌شود. دکمه‌های معامله تا اتصال فید قیمت به موتور آزمایشی غیرفعال‌اند.", 11f, accent)
         content.addView(status)
 
         val historyPanel = card()
