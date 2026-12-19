@@ -60,3 +60,22 @@ create policy "cashier events owner read" on public.cashier_events
 -- authenticated broker webhook / server-side service role may record confirmed
 -- deposits or withdrawals. Never expose the service_role key in the Android app.
 revoke insert, update, delete on public.cashier_events from anon, authenticated;
+
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.user_profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data ->> 'display_name', ''));
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
