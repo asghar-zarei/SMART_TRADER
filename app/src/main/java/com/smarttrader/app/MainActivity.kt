@@ -6,6 +6,10 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.*
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -74,6 +78,15 @@ class MainActivity : Activity() {
         val add = Button(this).apply { text = "ثبت کندل و تحلیل" }
         content.addView(add)
         add.setOnClickListener { addCandle() }
+        val importCsv = Button(this).apply { text = "از فایل CSV کندل وارد کن" }
+        content.addView(importCsv)
+        importCsv.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/*"
+            }
+            startActivityForResult(intent, 4101)
+        }
 
         status = label("برای شروع حداقل ۵۱ کندل وارد کنید.", 15, true)
         content.addView(status)
@@ -98,6 +111,51 @@ class MainActivity : Activity() {
     private fun field(hintText: String) = EditText(this).apply {
         hint = hintText; textSize = 16f; inputType = 8194
         setSingleLine(true)
+    }
+
+
+    @Deprecated("Legacy activity result API kept for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4101 || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            var imported = 0
+            var skipped = 0
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BufferedReader(InputStreamReader(stream)).useLines { lines ->
+                    lines.forEach { raw ->
+                        val line = raw.trim()
+                        if (line.isBlank() || line.startsWith("timestamp", true)) return@forEach
+                        val p = line.split(",")
+                        try {
+                            // Dukascopy CSV: timestamp,open,high,low,close[,volume]
+                            val offset = if (p.size >= 5) 1 else 0
+                            val o = p[offset].trim().toDouble()
+                            val h = p[offset + 1].trim().toDouble()
+                            val l = p[offset + 2].trim().toDouble()
+                            val c = p[offset + 3].trim().toDouble()
+                            if (!o.isFinite() || !h.isFinite() || !l.isFinite() || !c.isFinite() ||
+                                l <= 0 || h < max(o, c) || l > minOf(o, c) || h < l) {
+                                skipped++
+                            } else {
+                                val candle = Candle(o, h, l, c)
+                                candles.add(candle)
+                                if (candles.size > 300) candles.removeAt(0)
+                                manageTrade(candle)
+                                if (trade == null && candles.size >= 51) evaluateSignal()
+                                imported++
+                            }
+                        } catch (_: Exception) { skipped++ }
+                    }
+                }
+            } ?: run { status.text = "فایل قابل خواندن نیست."; return }
+            saveState()
+            refresh()
+            status.text = "ورود CSV تمام شد: $imported کندل وارد شد؛ $skipped ردیف رد شد. مجموع داده‌های نگهداری‌شده: ${candles.size}"
+        } catch (e: Exception) {
+            status.text = "خطا در خواندن CSV: ${e.message ?: "نامشخص"}"
+        }
     }
 
     private fun addCandle() {
