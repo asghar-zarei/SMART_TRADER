@@ -103,6 +103,9 @@ private class CandleChartView(context: Context) : View(context) {
 class MainActivity : Activity() {
     private val candles = mutableListOf<Candle>()
     private var chartInterval = "5"
+    private var selectedPair = "EURUSD"
+    private lateinit var pairTitle: TextView
+    private lateinit var pairPicker: Button
     private lateinit var chartWebView: WebView
     private var balance = 10000.0
     private var trade: PaperTrade? = null
@@ -189,10 +192,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val marketName = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        marketName.addView(txt("EURUSD", 20f, Color.WHITE, true))
-        marketName.addView(txt("Euro / US Dollar  •  Forex", 11f, muted))
+        pairTitle = txt(selectedPair, 20f, Color.WHITE, true)
+        marketName.addView(pairTitle)
+        marketName.addView(txt("Forex • جفت‌ارز انتخاب‌شده", 11f, muted))
         marketTop.addView(marketName, LinearLayout.LayoutParams(0, -2, 1f))
-        marketTop.addView(txt("M5  ▾", 13f, accent, true))
+        pairPicker = actionButton("انتخاب جفت‌ارز ▾", 0xFF176B61.toInt())
+        marketTop.addView(pairPicker)
+        pairPicker.setOnClickListener { showPairPicker() }
         marketCard.addView(marketTop)
         marketCard.addView(txt("نمودار زنده بازار • کندل ژاپنی • منبع TradingView", 11f, muted))
         content.addView(marketCard)
@@ -227,7 +233,7 @@ class MainActivity : Activity() {
                             cornerRadius = dp(6).toFloat()
                         }
                     }
-                    loadTradingViewChart(chartWebView, chartInterval)
+                    loadTradingViewChart(chartWebView, chartInterval, selectedPair)
                 }
             }
             timeframeButtons[interval] = button
@@ -244,7 +250,7 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             webViewClient = WebViewClient()
         }
-        loadTradingViewChart(chartWebView, chartInterval)
+        loadTradingViewChart(chartWebView, chartInterval, selectedPair)
         content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
@@ -524,7 +530,58 @@ class MainActivity : Activity() {
         status.text = "معامله $side آزمایشی با حجم 0.01 لات ثبت شد."
     }
 
-    private fun loadTradingViewChart(view: WebView, interval: String) {
+    private fun showPairPicker() {
+        val pairs = listOf(
+            "EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD",
+            "EURGBP","EURJPY","EURCHF","EURCAD","EURAUD","EURNZD",
+            "GBPJPY","GBPCHF","GBPCAD","GBPAUD","GBPNZD",
+            "AUDJPY","AUDCHF","AUDCAD","AUDNZD","NZDJPY","NZDCHF","NZDCAD",
+            "CADJPY","CADCHF","CHFJPY",
+            "USDSGD","USDHKD","USDCNH","USDTRY","USDMXN","USDZAR","USDSEK",
+            "USDNOK","USDDKK","USDPLN","USDCZK","USDHUF","USDILS","USDKRW",
+            "USDINR","USDBRL","USDRUB","USDTHB",
+            "EURSEK","EURNOK","EURDKK","EURPLN","EURHUF","EURCZK","EURTRY",
+            "EURZAR","EURSGD","EURHKD",
+            "GBPSEK","GBPNOK","GBPDKK","GBPPLN","GBPSGD","GBPZAR",
+            "AUDSGD","AUDHKD","NZDSGD","NZDHKD","CADSGD","CHFSGD",
+            "SGDJPY","HKDJPY","NOKJPY","SEKJPY","TRYJPY","ZARJPY"
+        )
+        val search = EditText(this).apply {
+            hint = "جست‌وجوی نماد؛ مثل GBPJPY"
+            singleLine = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val list = ListView(this)
+        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, pairs)
+        list.adapter = adapter
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(search, LinearLayout.LayoutParams(-1, -2))
+            addView(list, LinearLayout.LayoutParams(-1, dp(360)))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("انتخاب جفت‌ارز فارکس")
+            .setView(container)
+            .setNegativeButton("بستن", null)
+            .create()
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                adapter.filter.filter(s)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        list.setOnItemClickListener { _, _, position, _ ->
+            selectedPair = adapter.getItem(position) ?: return@setOnItemClickListener
+            pairTitle.text = selectedPair
+            loadTradingViewChart(chartWebView, chartInterval, selectedPair)
+            status.text = "نماد $selectedPair انتخاب شد؛ نمایش قیمت از TradingView."
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun loadTradingViewChart(view: WebView, interval: String, pair: String) {
         val html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
             <style>html,body,#tv_chart{margin:0;width:100%;height:100%;background:#0b1524;overflow:hidden}</style>
@@ -532,11 +589,11 @@ class MainActivity : Activity() {
             <div class="tradingview-widget-container" style="height:100%;width:100%">
               <div class="tradingview-widget-container__widget" style="height:calc(100% - 24px);width:100%"></div>
               <div class="tradingview-widget-copyright" style="font-size:9px;text-align:center;color:#91a4b8">
-                <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD</a> · TradingView
+                <a href="https://www.tradingview.com/symbols/$pair/" target="_blank">$pair</a> · TradingView
               </div>
               <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
               {
-                "autosize": true, "symbol": "FX:EURUSD", "interval": "$interval",
+                "autosize": true, "symbol": "FX:$pair", "interval": "$interval",
                 "timezone": "Etc/UTC", "theme": "dark", "style": "1",
                 "locale": "en", "allow_symbol_change": false,
                 "hide_side_toolbar": false, "withdateranges": true,
