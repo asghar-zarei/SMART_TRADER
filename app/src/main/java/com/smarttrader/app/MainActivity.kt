@@ -90,6 +90,8 @@ private class CandleChartView(context: Context, private val data: List<Candle>) 
 
 class MainActivity : Activity() {
     private val candles = mutableListOf<Candle>()
+    private var chartInterval = "5"
+    private lateinit var chartWebView: WebView
     private var balance = 10000.0
     private var trade: PaperTrade? = null
     private lateinit var status: TextView
@@ -180,36 +182,56 @@ class MainActivity : Activity() {
         marketCard.addView(txt("نمودار زنده بازار • کندل ژاپنی • منبع TradingView", 11f, muted))
         content.addView(marketCard)
 
-        val chartWebView = WebView(this).apply {
+        val timeframeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setBackgroundColor(0xFF0D1B2B.toInt())
+        }
+        val timeframeButtons = mutableMapOf<String, Button>()
+        listOf("1" to "M1", "5" to "M5", "15" to "M15", "30" to "M30",
+            "60" to "H1", "240" to "H4", "D" to "D1").forEach { (interval, label) ->
+            val button = Button(this).apply {
+                text = label
+                textSize = 10f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(3), 0, dp(3), 0)
+                isAllCaps = false
+                setTextColor(if (interval == chartInterval) Color.WHITE else muted)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (interval == chartInterval) 0xFF176B61.toInt() else 0xFF14263A.toInt())
+                    cornerRadius = dp(6).toFloat()
+                }
+                setOnClickListener {
+                    chartInterval = interval
+                    timeframeButtons.forEach { (key, item) ->
+                        item.setTextColor(if (key == chartInterval) Color.WHITE else muted)
+                        item.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (key == chartInterval) 0xFF176B61.toInt() else 0xFF14263A.toInt())
+                            cornerRadius = dp(6).toFloat()
+                        }
+                    }
+                    loadTradingViewChart(chartWebView, chartInterval)
+                }
+            }
+            timeframeButtons[interval] = button
+            timeframeBar.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            })
+        }
+        content.addView(timeframeBar)
+        chartWebView = WebView(this).apply {
             setBackgroundColor(0xFF0B1524.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
+            settings.allowContentAccess = false
             webViewClient = WebViewClient()
-            val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-                <style>html,body,#tv_chart{margin:0;width:100%;height:100%;background:#0b1524;overflow:hidden}</style>
-                </head><body><div id="tv_chart">
-                <div class="tradingview-widget-container" style="height:100%;width:100%">
-                  <div class="tradingview-widget-container__widget" style="height:calc(100% - 24px);width:100%"></div>
-                  <div class="tradingview-widget-copyright" style="font-size:9px;text-align:center;color:#91a4b8">
-                    <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD</a> · TradingView
-                  </div>
-                  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
-                  {
-                    "autosize": true, "symbol": "FX:EURUSD", "interval": "5",
-                    "timezone": "Etc/UTC", "theme": "dark", "style": "1",
-                    "locale": "en", "allow_symbol_change": false,
-                    "hide_side_toolbar": false, "withdateranges": true,
-                    "hide_volume": true, "support_host": "https://www.tradingview.com"
-                  }
-                  </script>
-                </div></div></body></html>
-            """.trimIndent()
-            loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
         }
-        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(390)).apply {
-            topMargin = dp(6); bottomMargin = dp(10)
+        loadTradingViewChart(chartWebView, chartInterval)
+        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
+            topMargin = dp(2); bottomMargin = dp(10)
         })
 
         val account = card()
@@ -323,6 +345,30 @@ class MainActivity : Activity() {
         saveState()
         refresh()
         status.text = "معامله $side آزمایشی با حجم 0.01 لات ثبت شد."
+    }
+
+    private fun loadTradingViewChart(view: WebView, interval: String) {
+        val html = """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>html,body,#tv_chart{margin:0;width:100%;height:100%;background:#0b1524;overflow:hidden}</style>
+            </head><body><div id="tv_chart">
+            <div class="tradingview-widget-container" style="height:100%;width:100%">
+              <div class="tradingview-widget-container__widget" style="height:calc(100% - 24px);width:100%"></div>
+              <div class="tradingview-widget-copyright" style="font-size:9px;text-align:center;color:#91a4b8">
+                <a href="https://www.tradingview.com/symbols/EURUSD/" target="_blank">EURUSD</a> · TradingView
+              </div>
+              <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+              {
+                "autosize": true, "symbol": "FX:EURUSD", "interval": "$interval",
+                "timezone": "Etc/UTC", "theme": "dark", "style": "1",
+                "locale": "en", "allow_symbol_change": false,
+                "hide_side_toolbar": false, "withdateranges": true,
+                "hide_volume": true, "support_host": "https://www.tradingview.com"
+              }
+              </script>
+            </div></div></body></html>
+        """.trimIndent()
+        view.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
