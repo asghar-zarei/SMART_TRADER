@@ -247,6 +247,7 @@ class MainActivity : Activity() {
                         }
                     }
                     loadTradingViewChart(chartWebView, chartInterval, selectedPair)
+                    loadMarketData()
                 }
             }
             timeframeButtons[interval] = button
@@ -727,7 +728,8 @@ class MainActivity : Activity() {
             prefs.edit().putString("selected_pair", selectedPair).apply()
             pairTitle.text = selectedPair
             loadTradingViewChart(chartWebView, chartInterval, selectedPair)
-            status.text = "نماد $selectedPair انتخاب شد؛ نمایش قیمت از TradingView."
+            loadMarketData()
+            status.text = "نماد $selectedPair انتخاب شد؛ نمایش قیمت از TradingView و فید تحلیلی."
             dialog.dismiss()
         }
         dialog.show()
