@@ -122,10 +122,9 @@ object BacktestEngine {
     }
 
     private fun emaAt(bars: List<MarketBar>, end: Int, period: Int): Double {
-        val start = end - period + 1
         val k = 2.0 / (period + 1.0)
-        var value = (start..end).take(period).map { bars[it].close }.average()
-        for (i in start + period until end + 1) value = bars[i].close * k + value * (1.0 - k)
+        var value = bars.take(period).map { it.close }.average()
+        for (i in period..end) value = bars[i].close * k + value * (1.0 - k)
         return value
     }
 
