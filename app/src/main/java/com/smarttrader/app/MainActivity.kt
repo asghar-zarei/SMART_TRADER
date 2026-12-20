@@ -196,6 +196,22 @@ class MainActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        fun page(title: String, subtitle: String): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
+            addView(txt(title, 21f, Color.WHITE, true))
+            addView(txt(subtitle, 11f, muted))
+        }
+        val homePage = page("نمای کلی بازار", "وضعیت حساب آزمایشی و میانبرهای اصلی")
+        val chartPage = page("نمودار زنده", "انتخاب نماد و تایم‌فریم؛ داده نمایشی و تحلیلی")
+        val analysisPage = page("مرکز تحلیل", "اندیکاتورها، اسکن بازار و ارزیابی استراتژی")
+        val tradePage = page("معاملات", "مدیریت معاملات مجازی و اندازه موقعیت")
+        val accountPage = page("حساب و تنظیمات", "ورود کاربر، اتصال‌های آینده و تاریخچه")
+        val pages = listOf(homePage, chartPage, analysisPage, tradePage, accountPage)
+        pages.forEachIndexed { index, pageView ->
+            pageView.visibility = if (index == 0) View.VISIBLE else View.GONE
+        }
+
         val marketCard = card()
         val marketTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -216,7 +232,7 @@ class MainActivity : Activity() {
         val refreshMarket = actionButton("به‌روزرسانی قیمت و کندل‌ها", 0xFF176B61.toInt())
         refreshMarket.setOnClickListener { loadMarketData() }
         marketCard.addView(refreshMarket)
-        content.addView(marketCard)
+        chartPage.addView(marketCard)
 
         val timeframeBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -257,7 +273,7 @@ class MainActivity : Activity() {
                 setMargins(dp(2), 0, dp(2), 0)
             })
         }
-        content.addView(timeframeBar)
+        chartPage.addView(timeframeBar)
         chartWebView = WebView(this).apply {
             setBackgroundColor(0xFF0B1524.toInt())
             settings.javaScriptEnabled = true
@@ -267,7 +283,7 @@ class MainActivity : Activity() {
             webViewClient = WebViewClient()
         }
         loadTradingViewChart(chartWebView, chartInterval, selectedPair)
-        content.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
+        chartPage.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
 
@@ -280,7 +296,7 @@ class MainActivity : Activity() {
         val riskButton = actionButton("ماشین‌حساب مدیریت ریسک", 0xFF246A9B.toInt())
         account.addView(riskButton)
         riskButton.setOnClickListener { showRiskCalculator() }
-        content.addView(account)
+        tradePage.addView(account)
 
         val analyticsPanel = card()
         analyticsPanel.addView(txt("تحلیل تکنیکال و اسکن وضعیت نماد", 16f, Color.WHITE, true))
@@ -296,7 +312,7 @@ class MainActivity : Activity() {
         analyticsPanel.addView(backtestButton)
         backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا دادهٔ بازار را دریافت کنید.", 12f, muted)
         analyticsPanel.addView(backtestView)
-        content.addView(analyticsPanel)
+        analysisPage.addView(analyticsPanel)
 
         val tradePanel = card()
         tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
@@ -318,7 +334,7 @@ class MainActivity : Activity() {
         sell.alpha = 0.55f
         buy.setOnClickListener { openManualTrade("BUY") }
         sell.setOnClickListener { openManualTrade("SELL") }
-        content.addView(tradePanel)
+        tradePage.addView(tradePanel)
 
         val platformPanel = card()
         platformPanel.addView(txt("حساب کاربری و اتصال بروکرها", 16f, Color.WHITE, true))
@@ -350,10 +366,10 @@ class MainActivity : Activity() {
                 .setNegativeButton("لغو", null)
                 .show()
         }
-        content.addView(platformPanel)
+        accountPage.addView(platformPanel)
 
         status = txt("قیمت مستقل از Yahoo Finance دریافت می‌شود؛ سفارش‌ها فقط در حساب مجازی ثبت می‌شوند.", 11f, accent)
-        content.addView(status)
+        chartPage.addView(status)
 
         val historyPanel = card()
         historyPanel.addView(txt("تاریخچه معاملات آزمایشی", 16f, Color.WHITE, true))
@@ -366,29 +382,38 @@ class MainActivity : Activity() {
             prefs.edit().clear().apply(); refresh()
             status.text = "داده‌های آزمایشی پاک شد."
         }
-        content.addView(historyPanel)
+        accountPage.addView(historyPanel)
+
+        content.addView(homePage)
+        content.addView(chartPage)
+        content.addView(analysisPage)
+        content.addView(tradePage)
+        content.addView(accountPage)
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        listOf("▥\nنمودار", "⇄\nمعامله", "◷\nتاریخچه", "⚙\nتنظیمات").forEachIndexed { index, title ->
-            val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
+        val navItems = listOf("⌂\nخانه", "▥\nنمودار", "⌁\nتحلیل", "⇄\nمعامله", "⚙\nحساب")
+        val navViews = mutableListOf<TextView>()
+        navItems.forEachIndexed { index, title ->
+            val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(5), dp(4), dp(5))
+                setPadding(dp(2), dp(6), dp(2), dp(6))
                 setOnClickListener {
-                    val target = when (index) {
-                        0 -> marketCard
-                        1 -> tradePanel
-                        2 -> historyPanel
-                        else -> platformPanel
+                    pages.forEachIndexed { pageIndex, pageView ->
+                        pageView.visibility = if (pageIndex == index) View.VISIBLE else View.GONE
                     }
-                    scroll.post { scroll.smoothScrollTo(0, target.top) }
+                    navViews.forEachIndexed { navIndex, navView ->
+                        navView.setTextColor(if (navIndex == index) accent else muted)
+                    }
+                    scroll.scrollTo(0, 0)
                 }
             }
-            bottom.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+            navViews.add(item)
+            bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         root.addView(bottom)
         setContentView(root)
