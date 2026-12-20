@@ -125,6 +125,10 @@ class MainActivity : Activity() {
     private lateinit var buyButton: Button
     private lateinit var sellButton: Button
     private var marketBars: List<MarketBar> = emptyList()
+    private var watchlistQuotes: Map<String, Pair<Double, Double>> = emptyMap()
+    private var comparePair = "GBPUSD"
+    private lateinit var watchlistView: TextView
+    private lateinit var compareChartWebView: WebView
     private var marketLoadInProgress = false
     private var authToken: String? = null
     private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
@@ -229,6 +233,46 @@ class MainActivity : Activity() {
         homeActions.addView(homeAnalysisButton, LinearLayout.LayoutParams(0, dp(46), 1f))
         welcomeCard.addView(homeActions)
         homePage.addView(welcomeCard)
+
+        val watchlistPanel = card()
+        watchlistPanel.addView(txt("واچ‌لیست بازار", 16f, Color.WHITE, true))
+        watchlistPanel.addView(txt("جفت‌ارزهای منتخب؛ لمس هر نماد برای باز کردن نمودار", 11f, muted))
+        watchlistView = txt("برای دریافت قیمت‌ها، اسکن بازار را اجرا کنید.", 12f, muted)
+        watchlistPanel.addView(watchlistView)
+        val watchlistSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
+        watchlistSymbols.chunked(2).forEach { rowSymbols ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowSymbols.forEach { symbol ->
+                val quoteButton = actionButton(symbol, 0xFF1A344A.toInt()).apply {
+                    textSize = 11f
+                    setOnClickListener {
+                        selectedPair = symbol
+                        prefs.edit().putString("selected_pair", symbol).apply()
+                        pairTitle.text = symbol
+                        loadTradingViewChart(chartWebView, chartInterval, symbol)
+                        loadMarketData()
+                        pages.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
+                        scroll.scrollTo(0, 0)
+                    }
+                }
+                row.addView(quoteButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    setMargins(dp(2), dp(3), dp(2), dp(3))
+                })
+            }
+            if (rowSymbols.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f))
+            watchlistPanel.addView(row)
+        }
+        val scanWatchlistButton = actionButton("به‌روزرسانی واچ‌لیست", 0xFF246A9B.toInt())
+        scanWatchlistButton.setOnClickListener { runMajorPairScanner() }
+        watchlistPanel.addView(scanWatchlistButton)
+        homePage.addView(watchlistPanel)
+
+        val marketOverview = card()
+        marketOverview.addView(txt("نمای کلی حساب", 15f, Color.WHITE, true))
+        marketOverview.addView(txt("سرمایه مجازی آغازین: 10,000 USD  •  نوع حساب: DEMO", 12f, muted))
+        marketOverview.addView(txt("وضعیت اتصال بروکر: متصل نیست؛ داده قیمت عمومی است.", 11f, 0xFFFFC46B.toInt()))
+        homePage.addView(marketOverview)
+
         homeChartButton.setOnClickListener {
             pages.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
             scroll.scrollTo(0, 0)
@@ -312,6 +356,50 @@ class MainActivity : Activity() {
         chartPage.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
+
+        val comparePanel = card()
+        val compareHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val compareTitle = txt("چیدمان چندنموداری", 15f, Color.WHITE, true)
+        compareHeader.addView(compareTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        val comparePicker = actionButton("نماد دوم: $comparePair ▾", 0xFF176B61.toInt())
+        compareHeader.addView(comparePicker)
+        comparePanel.addView(compareHeader)
+        val compareHint = txt("برای مقایسه دو نماد، نمودار دوم را فعال کنید.", 11f, muted)
+        comparePanel.addView(compareHint)
+        compareChartWebView = WebView(this).apply {
+            setBackgroundColor(0xFF0B1524.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.allowContentAccess = false
+            webViewClient = WebViewClient()
+            visibility = View.GONE
+        }
+        comparePanel.addView(compareChartWebView, LinearLayout.LayoutParams(-1, dp(230)))
+        val toggleCompare = actionButton("فعال‌سازی نمودار دوم", 0xFF246A9B.toInt())
+        comparePanel.addView(toggleCompare)
+        comparePicker.setOnClickListener {
+            val options = arrayOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
+            android.app.AlertDialog.Builder(this).setTitle("انتخاب نماد دوم")
+                .setItems(options) { _, which ->
+                    comparePair = options[which]
+                    comparePicker.text = "نماد دوم: $comparePair ▾"
+                    if (compareChartWebView.visibility == View.VISIBLE) {
+                        loadTradingViewChart(compareChartWebView, chartInterval, comparePair)
+                    }
+                }.show()
+        }
+        toggleCompare.setOnClickListener {
+            val showing = compareChartWebView.visibility != View.VISIBLE
+            compareChartWebView.visibility = if (showing) View.VISIBLE else View.GONE
+            toggleCompare.text = if (showing) "بستن نمودار دوم" else "فعال‌سازی نمودار دوم"
+            compareHint.text = if (showing) "نمودار اول: $selectedPair  •  نمودار دوم: $comparePair" else "برای مقایسه دو نماد، نمودار دوم را فعال کنید."
+            if (showing) loadTradingViewChart(compareChartWebView, chartInterval, comparePair)
+        }
+        chartPage.addView(comparePanel)
 
         val account = card()
         account.addView(txt("حساب آزمایشی", 13f, muted, true))
