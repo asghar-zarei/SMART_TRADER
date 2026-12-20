@@ -121,6 +121,7 @@ class MainActivity : Activity() {
     private lateinit var marketDataStatus: TextView
     private lateinit var analysisView: TextView
     private lateinit var scannerView: TextView
+    private lateinit var backtestView: TextView
     private lateinit var buyButton: Button
     private lateinit var sellButton: Button
     private var marketBars: List<MarketBar> = emptyList()
@@ -290,6 +291,11 @@ class MainActivity : Activity() {
         analyticsPanel.addView(scanButton)
         scannerView = txt("اسکن بازار هنوز اجرا نشده است.", 12f, muted)
         analyticsPanel.addView(scannerView)
+        val backtestButton = actionButton("اجرای بک‌تست روی کندل‌های دریافت‌شده", 0xFF8056A8.toInt())
+        backtestButton.setOnClickListener { runHistoricalBacktest() }
+        analyticsPanel.addView(backtestButton)
+        backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا دادهٔ بازار را دریافت کنید.", 12f, muted)
+        analyticsPanel.addView(backtestView)
         content.addView(analyticsPanel)
 
         val tradePanel = card()
@@ -618,6 +624,39 @@ class MainActivity : Activity() {
                 }
                 scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از کندل‌های یک‌ساعته):\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
                     if (errors.isNotEmpty()) "\nداده دریافت نشد: ${errors.joinToString()}" else ""
+            }
+        }.start()
+    }
+
+    private fun runHistoricalBacktest() {
+        val bars = marketBars.toList()
+        val pair = selectedPair
+        if (bars.size < 60) {
+            backtestView.text = "داده کافی نیست؛ ابتدا برای این نماد و تایم‌فریم کندل‌ها را به‌روزرسانی کنید. حداقل ۶۰ کندل لازم است."
+            return
+        }
+        backtestView.text = "در حال اجرای بک‌تست روی ${bars.size} کندل $pair..."
+        Thread {
+            try {
+                val result = BacktestEngine.run(bars, pair, 1.0)
+                val pf = if (result.profitFactor.isInfinite()) "∞" else String.format(java.util.Locale.US, "%.2f", result.profitFactor)
+                val recent = result.trades.takeLast(5).asReversed().joinToString("\n") {
+                    "${it.side} • ${String.format(java.util.Locale.US, "%+.1f", it.netPips)} پیپ • ${it.exitReason}"
+                }.ifBlank { "معامله‌ای تولید نشد." }
+                val report = "گزارش بک‌تست $pair\n" +
+                    "تعداد معاملات: ${result.trades.size} | برد: ${result.wins} | باخت: ${result.losses}\n" +
+                    "نرخ برد: ${String.format(java.util.Locale.US, "%.1f", result.winRate)}%\n" +
+                    "خالص نتیجه: ${String.format(java.util.Locale.US, "%+.1f", result.netPips)} پیپ\n" +
+                    "Profit Factor: $pf\n" +
+                    "بیشترین افت سرمایه: ${String.format(java.util.Locale.US, "%.1f", result.maxDrawdownPips)} پیپ\n" +
+                    "میانگین R: ${String.format(java.util.Locale.US, "%+.2f", result.averageRPips)}\n" +
+                    "۵ معامله آخر:\n$recent\n" +
+                    "فرض‌ها: ورود در بازشدن کندل بعدی، SL در برخورد هم‌زمان اولویت دارد، اسپرد رفت‌وبرگشت فرضی ۱ پیپ؛ بدون کمیسیون، لغزش و گپ واقعی."
+                runOnUiThread {
+                    if (!isFinishing && pair == selectedPair) backtestView.text = report
+                }
+            } catch (e: Exception) {
+                runOnUiThread { if (!isFinishing) backtestView.text = "خطای بک‌تست: ${e.message ?: "نامشخص"}" }
             }
         }.start()
     }
