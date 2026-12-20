@@ -304,6 +304,12 @@ class MainActivity : Activity() {
         marketCard.addView(refreshMarket)
         chartPage.addView(marketCard)
 
+        val openChartsPreview = actionButton("مشاهده ترمینال حرفه‌ای OpenCharts ↗", 0xFF315C87.toInt())
+        openChartsPreview.setOnClickListener {
+            startActivity(Intent(this, OpenChartsPreviewActivity::class.java))
+        }
+        chartPage.addView(openChartsPreview)
+
         val timeframeBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
