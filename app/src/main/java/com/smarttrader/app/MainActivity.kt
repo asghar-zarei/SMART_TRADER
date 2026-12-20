@@ -713,9 +713,9 @@ class MainActivity : Activity() {
             try {
                 val requestedPair = selectedPair
                 val requestedTimeframe = chartInterval
-                val interval = when (requestedTimeframe) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60", "240" -> "60m"; else -> "1d" }
+                val interval = when (requestedTimeframe) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60" -> "60m"; "240" -> if (requestedPair.endsWith("USDT")) "4h" else "60m"; else -> "1d" }
                 val rawBars = MarketDataClient.fetch(requestedPair, interval)
-                val fetched = if (requestedTimeframe == "240") rawBars.chunked(4).filter { it.size == 4 }.map { group ->
+                val fetched = if (requestedTimeframe == "240" && !requestedPair.endsWith("USDT")) rawBars.chunked(4).filter { it.size == 4 }.map { group ->
                     MarketBar(group.last().time, group.first().open, group.maxOf { it.high }, group.minOf { it.low }, group.last().close)
                 } else rawBars
                 runOnUiThread {
@@ -732,7 +732,7 @@ class MainActivity : Activity() {
                     while (candles.size > 300) candles.removeAt(0)
                     saveState()
                     updateMarketAnalytics()
-                    marketDataStatus.text = "فید قیمت فعال • $selectedPair • ${fetched.size} کندل • آخرین قیمت: ${fmt(fetched.last().close)} • زمان: ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(fetched.last().time * 1000))}"
+                    marketDataStatus.text = "${if (requestedPair.endsWith("USDT")) "Binance Spot" else "فید عمومی فارکس"} • $selectedPair • ${fetched.size} کندل • آخرین قیمت: ${fmt(fetched.last().close)} • زمان: ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(fetched.last().time * 1000))}"
                     buyButton.isEnabled = candles.size >= 15
                     sellButton.isEnabled = candles.size >= 15
                     buyButton.alpha = if (buyButton.isEnabled) 1f else 0.55f
@@ -954,7 +954,8 @@ class MainActivity : Activity() {
             "EURZAR","EURSGD","EURHKD",
             "GBPSEK","GBPNOK","GBPDKK","GBPPLN","GBPSGD","GBPZAR",
             "AUDSGD","AUDHKD","NZDSGD","NZDHKD","CADSGD","CHFSGD",
-            "SGDJPY","HKDJPY","NOKJPY","SEKJPY","TRYJPY","ZARJPY"
+            "SGDJPY","HKDJPY","NOKJPY","SEKJPY","TRYJPY","ZARJPY",
+            "BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT"
         )
         val search = EditText(this).apply {
             hint = "جست‌وجوی نماد؛ مثل GBPJPY"
@@ -970,7 +971,7 @@ class MainActivity : Activity() {
             addView(list, LinearLayout.LayoutParams(-1, dp(360)))
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("انتخاب جفت‌ارز فارکس")
+            .setTitle("انتخاب نماد فارکس یا رمزارز")
             .setView(container)
             .setNegativeButton("بستن", null)
             .create()
