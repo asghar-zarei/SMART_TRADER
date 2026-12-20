@@ -192,7 +192,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(txt("SMART TRADER", 19f, Color.WHITE, true))
+        brand.addView(txt("AI TRADER", 19f, Color.WHITE, true))
         brand.addView(txt("MARKET WORKSPACE  •  PAPER", 10f, muted, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(txt("●  DEMO", 12f, accent, true))
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(14).toFloat()
             }
         }
-        welcomeCard.addView(txt("SMART TRADER", 20f, Color.WHITE, true))
+        welcomeCard.addView(txt("AI TRADER", 20f, Color.WHITE, true))
         welcomeCard.addView(txt("فضای کاری یکپارچه برای پایش بازار، تحلیل تکنیکال و معاملات آزمایشی.", 13f, 0xFFB7C7D7.toInt()))
         welcomeCard.addView(txt("حالت فعلی: DEMO  •  اجرای سفارش واقعی غیرفعال", 11f, 0xFF19C99A.toInt(), true))
         val homeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -519,7 +519,7 @@ class MainActivity : Activity() {
                     val choice = options[which]
                     android.app.AlertDialog.Builder(this)
                         .setTitle("اتصال هنوز فعال نیست")
-                        .setMessage("$choice انتخاب شد. SMART TRADER به بروکر خاصی وابسته نیست. اتصال واقعی فقط پس از پیاده‌سازی و آزمایش API رسمی یا درگاه مجاز همان بروکر فعال می‌شود. رمز عبور معاملاتی را داخل این نسخه وارد نکنید.")
+                        .setMessage("$choice انتخاب شد. AI TRADER به بروکر خاصی وابسته نیست. اتصال واقعی فقط پس از پیاده‌سازی و آزمایش API رسمی یا درگاه مجاز همان بروکر فعال می‌شود. رمز عبور معاملاتی را داخل این نسخه وارد نکنید.")
                         .setPositiveButton("باشه", null)
                         .show()
                 }
@@ -601,7 +601,7 @@ class MainActivity : Activity() {
             return
         }
         val choices = arrayOf("ثبت‌نام", "ورود", "خروج از حساب")
-        android.app.AlertDialog.Builder(this).setTitle("حساب SMART TRADER")
+        android.app.AlertDialog.Builder(this).setTitle("حساب AI TRADER")
             .setItems(choices) { _, which ->
                 when (which) {
                     0 -> showCredentialsDialog(true)

@@ -4,7 +4,7 @@
         android:icon="@drawable/smart_trader_banner"
         android:roundIcon="@drawable/smart_trader_banner"
         android:allowBackup="false"
-        android:label="SMART TRADER"
+        android:label="AI TRADER"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity
