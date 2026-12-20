@@ -335,6 +335,9 @@ class MainActivity : Activity() {
                         }
                     }
                     loadTradingViewChart(chartWebView, chartInterval, selectedPair)
+                    if (::compareChartWebView.isInitialized && compareChartWebView.visibility == View.VISIBLE) {
+                        loadTradingViewChart(compareChartWebView, chartInterval, comparePair)
+                    }
                     loadMarketData()
                 }
             }
