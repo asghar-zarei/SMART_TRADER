@@ -211,6 +211,32 @@ class MainActivity : Activity() {
         pages.forEachIndexed { index, pageView ->
             pageView.visibility = if (index == 0) View.VISIBLE else View.GONE
         }
+        val welcomeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF122B3B.toInt())
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        welcomeCard.addView(txt("SMART TRADER", 20f, Color.WHITE, true))
+        welcomeCard.addView(txt("فضای کاری یکپارچه برای پایش بازار، تحلیل تکنیکال و معاملات آزمایشی.", 13f, 0xFFB7C7D7.toInt()))
+        welcomeCard.addView(txt("حالت فعلی: DEMO  •  اجرای سفارش واقعی غیرفعال", 11f, 0xFF19C99A.toInt(), true))
+        val homeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val homeChartButton = Button(this).apply { text = "باز کردن نمودار"; isAllCaps = false }
+        val homeAnalysisButton = Button(this).apply { text = "مرکز تحلیل"; isAllCaps = false }
+        homeActions.addView(homeChartButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        homeActions.addView(homeAnalysisButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        welcomeCard.addView(homeActions)
+        homePage.addView(welcomeCard)
+        homeChartButton.setOnClickListener {
+            pages.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
+            scroll.scrollTo(0, 0)
+        }
+        homeAnalysisButton.setOnClickListener {
+            pages.forEachIndexed { i, p -> p.visibility = if (i == 2) View.VISIBLE else View.GONE }
+            scroll.scrollTo(0, 0)
+        }
 
         val marketCard = card()
         val marketTop = LinearLayout(this).apply {
