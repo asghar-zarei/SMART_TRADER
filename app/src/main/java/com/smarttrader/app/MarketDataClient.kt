@@ -84,7 +84,7 @@ object MarketDataClient {
                     bars.add(MarketBar(time, o, h, l, c))
                 }
             }
-            if (bars.size < 55) error("Binance داده کافی برنگرداند: \${bars.size} کندل")
+            if (bars.size < 55) error("Binance داده کافی برنگرداند: ${bars.size} کندل")
             return bars
         } finally {
             connection.disconnect()
