@@ -190,7 +190,7 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(txt("SMART TRADER", 19f, Color.WHITE, true))
-        brand.addView(txt("AI  •  DEMO TERMINAL", 10f, muted, true))
+        brand.addView(txt("MARKET WORKSPACE  •  PAPER", 10f, muted, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(txt("●  DEMO", 12f, accent, true))
         root.addView(header)
@@ -209,11 +209,11 @@ class MainActivity : Activity() {
             addView(txt(title, 21f, Color.WHITE, true))
             addView(txt(subtitle, 11f, muted))
         }
-        val homePage = page("نمای کلی بازار", "وضعیت حساب آزمایشی و میانبرهای اصلی")
-        val chartPage = page("نمودار زنده", "انتخاب نماد و تایم‌فریم؛ داده نمایشی و تحلیلی")
-        val analysisPage = page("مرکز تحلیل", "اندیکاتورها، اسکن بازار و ارزیابی استراتژی")
-        val tradePage = page("معاملات", "مدیریت معاملات مجازی و اندازه موقعیت")
-        val accountPage = page("حساب و تنظیمات", "ورود کاربر، اتصال‌های آینده و تاریخچه")
+        val homePage = page("بازار", "واچ‌لیست و وضعیت حساب آزمایشی")
+        val chartPage = page("نمودار", "قیمت بازار و ابزارهای تحلیل")
+        val analysisPage = page("تحلیل بازار", "اندیکاتورها، اسکنر و ارزیابی استراتژی")
+        val tradePage = page("معامله", "مدیریت سفارش‌ها و ریسک در حساب آزمایشی")
+        val accountPage = page("حساب", "پروفایل، اتصال‌ها و سوابق")
         val pages = listOf(homePage, chartPage, analysisPage, tradePage, accountPage)
         pages.forEachIndexed { index, pageView ->
             pageView.visibility = if (index == 0) View.VISIBLE else View.GONE
@@ -307,13 +307,7 @@ class MainActivity : Activity() {
         marketCard.addView(refreshMarket)
         chartPage.addView(marketCard)
 
-        val openChartsPreview = actionButton("مشاهده ترمینال حرفه‌ای OpenCharts ↗", 0xFF315C87.toInt())
-        openChartsPreview.setOnClickListener {
-            startActivity(Intent(this, OpenChartsPreviewActivity::class.java))
-        }
-        chartPage.addView(openChartsPreview)
-
-        val timeframeBar = LinearLayout(this).apply {
+                val timeframeBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(5), dp(4), dp(5))
@@ -365,7 +359,7 @@ class MainActivity : Activity() {
             webViewClient = WebViewClient()
         }
         loadTradingViewChart(chartWebView, chartInterval, selectedPair)
-        chartPage.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(430)).apply {
+        chartPage.addView(chartWebView, LinearLayout.LayoutParams(-1, dp(470)).apply {
             topMargin = dp(2); bottomMargin = dp(10)
         })
 
@@ -511,6 +505,10 @@ class MainActivity : Activity() {
         }
         accountPage.addView(platformPanel)
 
+        val openChartsPreview = actionButton("پیش‌نمایش OpenCharts ↗", 0xFF315C87.toInt())
+        openChartsPreview.setOnClickListener { startActivity(Intent(this, OpenChartsPreviewActivity::class.java)) }
+        accountPage.addView(openChartsPreview)
+
         status = txt("قیمت مستقل از Yahoo Finance دریافت می‌شود؛ سفارش‌ها فقط در حساب مجازی ثبت می‌شوند.", 11f, accent)
         chartPage.addView(status)
 
@@ -539,18 +537,26 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("⌂\nخانه", "▥\nنمودار", "⌁\nتحلیل", "⇄\nمعامله", "⚙\nحساب")
+        val navItems = listOf("خانه", "نمودار", "تحلیل", "معامله", "حساب")
         val navViews = mutableListOf<TextView>()
         navItems.forEachIndexed { index, title ->
             val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(2), dp(6), dp(2), dp(6))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (index == 0) 0xFF173B46.toInt() else Color.TRANSPARENT)
+                    cornerRadius = dp(9).toFloat()
+                }
                 setOnClickListener {
                     pages.forEachIndexed { pageIndex, pageView ->
                         pageView.visibility = if (pageIndex == index) View.VISIBLE else View.GONE
                     }
                     navViews.forEachIndexed { navIndex, navView ->
                         navView.setTextColor(if (navIndex == index) accent else muted)
+                        navView.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (navIndex == index) 0xFF173B46.toInt() else Color.TRANSPARENT)
+                            cornerRadius = dp(9).toFloat()
+                        }
                     }
                     scroll.scrollTo(0, 0)
                 }
