@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:icon="@drawable/smart_trader_banner"
-        android:roundIcon="@drawable/smart_trader_banner"
+        android:icon="@drawable/ai_trader_logo"
+        android:roundIcon="@drawable/ai_trader_logo"
         android:allowBackup="false"
         android:label="AI TRADER"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"

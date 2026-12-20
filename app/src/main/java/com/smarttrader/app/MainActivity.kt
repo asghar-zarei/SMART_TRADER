@@ -193,7 +193,13 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(txt("AI TRADER", 19f, Color.WHITE, true))
-        brand.addView(txt("MARKET WORKSPACE  •  PAPER", 10f, muted, true))
+        brand.addView(txt("AI-POWERED MARKET WORKSPACE  •  DEMO", 10f, muted, true))
+        val brandLogo = ImageView(this).apply {
+            setImageResource(R.drawable.ai_trader_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "AI TRADER"
+        }
+        header.addView(brandLogo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(10) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(txt("●  DEMO", 12f, accent, true))
         root.addView(header)
@@ -302,7 +308,7 @@ class MainActivity : Activity() {
         marketTop.addView(pairPicker)
         pairPicker.setOnClickListener { showPairPicker() }
         marketCard.addView(marketTop)
-        marketCard.addView(txt("نمودار بازار از TradingView؛ فید تحلیلی مستقل برای موتور آزمایشی", 11f, muted))
+        marketCard.addView(txt("نمودار بازار و فید تحلیلی مستقل؛ معاملات فعلاً آزمایشی هستند", 11f, muted))
         marketDataStatus = txt("در انتظار دریافت دادهٔ قیمت...", 10f, 0xFFFFC46B.toInt())
         marketCard.addView(marketDataStatus)
         val quoteStrip = LinearLayout(this).apply {
