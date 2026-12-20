@@ -1,4 +1,4 @@
-# Supabase setup for SMART TRADER
+# Supabase setup for AI TRADER
 
 This app's email/password registration and login use Supabase Auth directly over HTTPS. The mobile app uses only the Supabase project URL and the public anon/publishable key. Never put a Supabase service_role or secret key in Android, GitHub, or a client-side config.
 

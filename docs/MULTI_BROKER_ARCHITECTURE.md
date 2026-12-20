@@ -1,4 +1,4 @@
-# SMART TRADER — Multi-user / Multi-broker architecture
+# AI TRADER — Multi-user / Multi-broker architecture
 
 ## Scope and implementation status
 
@@ -11,7 +11,7 @@ This repository is the Android client. The account center currently exposes the 
 - Application API: user profiles, broker-account metadata, transaction/deposit status, audit events.
 - Broker gateway: server-side adapters, one per supported broker/platform. The Android app never receives broker master passwords or bridge secrets.
 - Broker adapters: MT4 and MT5 are platform families, not broker identities. Each adapter must be paired with a broker's documented API, OAuth/partner integration, or an explicitly authorized server-side bridge. No generic credential-based connection is assumed.
-- Cashier: redirects to a broker-owned HTTPS deposit/withdrawal page. SMART TRADER never receives or holds customer funds or card/bank credentials.
+- Cashier: redirects to a broker-owned HTTPS deposit/withdrawal page. AI TRADER never receives or holds customer funds or card/bank credentials.
 
 ## Isolation and security requirements
 

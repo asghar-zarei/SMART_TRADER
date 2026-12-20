@@ -1,4 +1,4 @@
-name: Build SMART TRADER Android APK
+name: Build AI TRADER Android APK
 
 on:
   push:
@@ -39,5 +39,5 @@ jobs:
         run: |
           gh release create "android-build-${{ github.run_number }}" \
             app/build/outputs/apk/debug/app-debug.apk \
-            --title "SMART TRADER Android build ${{ github.run_number }}" \
-            --notes "Android debug APK with native SMART TRADER AI market banner. Paper-trading only; no broker connection or real orders."
+            --title "AI TRADER Android build ${{ github.run_number }}" \
+            --notes "Android debug APK with native AI TRADER AI market banner. Paper-trading only; no broker connection or real orders."

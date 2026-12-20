@@ -1,4 +1,4 @@
--- SMART TRADER initial multi-user data model for Supabase Postgres.
+-- AI TRADER initial multi-user data model for Supabase Postgres.
 -- Apply in Supabase SQL Editor only after creating a project.
 -- Broker secrets/passwords are deliberately NOT stored in these tables.
 

@@ -1,4 +1,4 @@
-# SMART TRADER market data
+# AI TRADER market data
 
 ## Current mobile implementation
 

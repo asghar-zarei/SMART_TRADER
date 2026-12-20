@@ -14,7 +14,7 @@ import android.widget.TextView
  * OpenCharts visual prototype.
  *
  * This screen embeds the upstream public demo for evaluation only. Its demo
- * adapter is crypto-focused and must not be presented as SMART TRADER live
+ * adapter is crypto-focused and must not be presented as AI TRADER live
  * Forex data or as a connected broker.
  */
 class OpenChartsPreviewActivity : Activity() {
@@ -38,7 +38,7 @@ class OpenChartsPreviewActivity : Activity() {
         root.addView(header)
 
         val notice = TextView(this).apply {
-            text = "نمونه نمایشی خارجی است؛ داده‌ها و معاملات آن متعلق به دمو OpenCharts هستند، نه حساب فارکس SMART TRADER."
+            text = "نمونه نمایشی خارجی است؛ داده‌ها و معاملات آن متعلق به دمو OpenCharts هستند، نه حساب فارکس AI TRADER."
             textSize = 12f
             setTextColor(Color.rgb(255, 205, 120))
             setPadding(14, 10, 14, 10)
@@ -59,7 +59,7 @@ class OpenChartsPreviewActivity : Activity() {
         root.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = TextView(this).apply {
-            text = "بازگشت به SMART TRADER"
+            text = "بازگشت به AI TRADER"
             gravity = Gravity.CENTER
             textSize = 13f
             setTextColor(Color.WHITE)
