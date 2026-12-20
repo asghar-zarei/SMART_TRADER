@@ -726,6 +726,7 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     marketBars = fetched
+                    renderLightweightChart(chartWebView, requestedPair, fetched)
                     candles.clear()
                     fetched.forEach { candles.add(Candle(it.open, it.high, it.low, it.close)) }
                     while (candles.size > 300) candles.removeAt(0)
@@ -990,6 +991,51 @@ class MainActivity : Activity() {
             dialog.dismiss()
         }
         dialog.show()
+    }
+
+    private fun renderLightweightChart(view: WebView, pair: String, bars: List<MarketBar>) {
+        if (bars.isEmpty()) return
+        val rows = JSONArray()
+        bars.forEach { bar ->
+            rows.put(JSONObject().put("time", bar.time).put("open", bar.open)
+                .put("high", bar.high).put("low", bar.low).put("close", bar.close))
+        }
+        val html = """
+            <!doctype html><html lang="fa" dir="rtl"><head>
+            <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+            <style>
+              *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#131722;color:#d1d4dc;font-family:sans-serif}
+              #top{height:38px;display:flex;align-items:center;padding:0 10px;gap:8px;background:#1e222d;font-size:12px}
+              #symbol{color:#fff;font-weight:700;direction:ltr}#price{margin-right:auto;direction:ltr;color:#26a69a;font-weight:700}
+              #ohlc{color:#9aa4b2;direction:ltr;font-size:10px}#chart{width:100%;height:calc(100% - 38px)}
+            </style></head><body>
+            <div id="top"><span id="symbol">$pair</span><span id="ohlc"></span><span id="price">—</span></div>
+            <div id="chart"></div>
+            <script>
+              const bars = $rows;
+              const host = document.getElementById('chart');
+              const chart = LightweightCharts.createChart(host,{
+                layout:{background:{color:'#131722'},textColor:'#d1d4dc'},
+                grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},
+                crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
+                rightPriceScale:{borderColor:'#2a2e39'},
+                timeScale:{borderColor:'#2a2e39',timeVisible:true,secondsVisible:false}
+              });
+              const series = chart.addCandlestickSeries({
+                upColor:'#26a69a',downColor:'#ef5350',borderUpColor:'#26a69a',
+                borderDownColor:'#ef5350',wickUpColor:'#26a69a',wickDownColor:'#ef5350'
+              });
+              const data=bars.map(b=>({time:Number(b.time),open:b.open,high:b.high,low:b.low,close:b.close}));
+              series.setData(data);
+              const last=data[data.length-1], digits=('$pair'.includes('JPY')?3:5);
+              document.getElementById('price').textContent=last.close.toFixed(digits);
+              document.getElementById('ohlc').textContent='O '+last.open.toFixed(digits)+' H '+last.high.toFixed(digits)+' L '+last.low.toFixed(digits)+' C '+last.close.toFixed(digits);
+              chart.timeScale().fitContent();
+              new ResizeObserver(()=>chart.applyOptions({width:host.clientWidth,height:host.clientHeight})).observe(host);
+            </script></body></html>
+        """.trimIndent()
+        view.loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
     }
 
     private fun loadTradingViewChart(view: WebView, interval: String, pair: String) {
