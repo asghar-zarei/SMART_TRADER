@@ -4,6 +4,33 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+data class StrategyConfig(
+    val id: String,
+    val name: String,
+    val emaPeriod: Int,
+    val atrPeriod: Int,
+    val stopAtrMultiplier: Double,
+    val rewardRisk: Double,
+    val assumedSpreadPips: Double
+) {
+    init {
+        require(id.isNotBlank() && name.isNotBlank())
+        require(emaPeriod >= 5 && atrPeriod >= 2)
+        require(stopAtrMultiplier.isFinite() && stopAtrMultiplier > 0.0)
+        require(rewardRisk.isFinite() && rewardRisk > 0.0)
+        require(assumedSpreadPips.isFinite() && assumedSpreadPips >= 0.0)
+    }
+
+    companion object {
+        val BALANCED = StrategyConfig("balanced", "متعادل EMA50", 50, 14, 1.5, 1.5, 1.0)
+        val CONSERVATIVE = StrategyConfig("conservative", "محافظ EMA100", 100, 21, 2.0, 1.5, 1.2)
+        val FAST = StrategyConfig("fast", "سریع EMA20", 20, 10, 1.2, 2.0, 1.0)
+        val ALL = listOf(BALANCED, CONSERVATIVE, FAST)
+
+        fun byId(id: String?): StrategyConfig = ALL.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
 data class BacktestTrade(
     val side: String,
     val entry: Double,
@@ -35,8 +62,18 @@ object BacktestEngine {
         val riskPips: Double
     )
 
-    fun run(bars: List<MarketBar>, pair: String, assumedSpreadPips: Double = 1.0): BacktestResult {
-        require(bars.size >= 60) { "برای بک‌تست حداقل ۶۰ کندل لازم است." }
+    fun run(bars: List<MarketBar>, pair: String, assumedSpreadPips: Double = 1.0): BacktestResult =
+        run(bars, pair, StrategyConfig.BALANCED, assumedSpreadPips)
+
+    fun run(
+        bars: List<MarketBar>,
+        pair: String,
+        config: StrategyConfig,
+        assumedSpreadPips: Double = config.assumedSpreadPips
+    ): BacktestResult {
+        require(bars.size >= maxOf(60, config.emaPeriod + 2, config.atrPeriod + 2)) {
+            "برای این تنظیم استراتژی حداقل ${maxOf(60, config.emaPeriod + 2, config.atrPeriod + 2)} کندل لازم است."
+        }
         require(assumedSpreadPips.isFinite() && assumedSpreadPips >= 0.0) {
             "اسپرد فرضی باید عددی معتبر و غیرمنفی باشد."
         }
@@ -76,7 +113,8 @@ object BacktestEngine {
             maxDrawdown = max(maxDrawdown, peak - equity)
         }
 
-        for (i in 51 until bars.size) {
+        val warmup = maxOf(config.emaPeriod + 1, config.atrPeriod + 1)
+        for (i in warmup until bars.size) {
             val candle = bars[i]
             val active = position
             if (active != null) {
@@ -93,8 +131,8 @@ object BacktestEngine {
             if (position == null && i < bars.lastIndex) {
                 val previous = bars[i - 1]
                 val current = bars[i]
-                val ema = emaAt(bars, i, 50)
-                val atr = atrAt(bars, i, 14)
+                val ema = emaAt(bars, i, config.emaPeriod)
+                val atr = atrAt(bars, i, config.atrPeriod)
                 if (atr > 0.0 && atr.isFinite()) {
                     val bullishEngulfing = previous.close < previous.open &&
                         current.close > current.open &&
@@ -110,9 +148,9 @@ object BacktestEngine {
                     if (side != null) {
                         // Enter at the next candle open to avoid using the signal candle's closing price as a fill.
                         val entry = bars[i + 1].open
-                        val distance = atr * 1.5
+                        val distance = atr * config.stopAtrMultiplier
                         val stop = if (side == "BUY") entry - distance else entry + distance
-                        val target = if (side == "BUY") entry + distance * 1.5 else entry - distance * 1.5
+                        val target = if (side == "BUY") entry + distance * config.rewardRisk else entry - distance * config.rewardRisk
                         position = Position(side, entry, stop, target, distance / pip)
                     }
                 }
