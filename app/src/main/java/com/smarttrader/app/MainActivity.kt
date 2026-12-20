@@ -119,6 +119,9 @@ class MainActivity : Activity() {
     private lateinit var cInput: EditText
     private lateinit var userStatus: TextView
     private lateinit var marketDataStatus: TextView
+    private lateinit var quotePriceView: TextView
+    private lateinit var quoteChangeView: TextView
+    private lateinit var quoteOhlcView: TextView
     private lateinit var analysisView: TextView
     private lateinit var scannerView: TextView
     private lateinit var backtestView: TextView
@@ -300,8 +303,28 @@ class MainActivity : Activity() {
         pairPicker.setOnClickListener { showPairPicker() }
         marketCard.addView(marketTop)
         marketCard.addView(txt("نمودار بازار از TradingView؛ فید تحلیلی مستقل برای موتور آزمایشی", 11f, muted))
-        marketDataStatus = txt("در انتظار دریافت دادهٔ قیمت...", 11f, 0xFFFFC46B.toInt())
+        marketDataStatus = txt("در انتظار دریافت دادهٔ قیمت...", 10f, 0xFFFFC46B.toInt())
         marketCard.addView(marketDataStatus)
+        val quoteStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF0B1928.toInt())
+                cornerRadius = dp(9).toFloat()
+            }
+        }
+        val quoteTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        quotePriceView = txt("—", 23f, Color.WHITE, true)
+        quoteTop.addView(quotePriceView, LinearLayout.LayoutParams(0, -2, 1f))
+        quoteChangeView = txt("منتظر قیمت", 12f, 0xFF91A4B8.toInt(), true)
+        quoteTop.addView(quoteChangeView)
+        quoteStrip.addView(quoteTop)
+        quoteOhlcView = txt("O —    H —    L —    C —", 10f, muted)
+        quoteStrip.addView(quoteOhlcView)
+        marketCard.addView(quoteStrip)
         val refreshMarket = actionButton("به‌روزرسانی قیمت و کندل‌ها", 0xFF176B61.toInt())
         refreshMarket.setOnClickListener { loadMarketData() }
         marketCard.addView(refreshMarket)
@@ -741,6 +764,14 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     marketBars = fetched
+                    val lastBar = fetched.last()
+                    val firstClose = fetched.first().close
+                    val changePct = if (firstClose != 0.0) (lastBar.close - firstClose) / firstClose * 100.0 else 0.0
+                    val digits = if (requestedPair.contains("JPY")) 3 else if (requestedPair.endsWith("USDT")) 2 else 5
+                    quotePriceView.text = String.format(java.util.Locale.US, "%.${digits}f", lastBar.close)
+                    quoteChangeView.text = String.format(java.util.Locale.US, "%+.2f%%", changePct)
+                    quoteChangeView.setTextColor(if (changePct >= 0) 0xFF19C99A.toInt() else 0xFFFF6675.toInt())
+                    quoteOhlcView.text = "O ${fmt(lastBar.open)}    H ${fmt(lastBar.high)}    L ${fmt(lastBar.low)}    C ${fmt(lastBar.close)}"
                     renderLightweightChart(chartWebView, requestedPair, fetched)
                     candles.clear()
                     fetched.forEach { candles.add(Candle(it.open, it.high, it.low, it.close)) }
@@ -759,6 +790,9 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     marketDataStatus.text = "دریافت قیمت ناموفق: ${e.message ?: "خطای شبکه"}"
+                    quotePriceView.text = "—"
+                    quoteChangeView.text = "داده در دسترس نیست"
+                    quoteOhlcView.text = "O —    H —    L —    C —"
                     analysisView.text = "تحلیل قابل اتکا در دسترس نیست؛ فید قیمت دریافت نشد."
                     buyButton.isEnabled = false; sellButton.isEnabled = false
                     buyButton.alpha = 0.55f; sellButton.alpha = 0.55f
