@@ -412,21 +412,32 @@ class MainActivity : Activity() {
         riskButton.setOnClickListener { showRiskCalculator() }
         tradePage.addView(account)
 
-        val analyticsPanel = card()
-        analyticsPanel.addView(txt("تحلیل تکنیکال و اسکن وضعیت نماد", 16f, Color.WHITE, true))
-        analysisView = txt("پس از دریافت کندل‌ها، EMA50، RSI14، ATR14 و جهت روند محاسبه می‌شوند.", 12f, muted)
-        analyticsPanel.addView(analysisView)
-        val scanButton = actionButton("اسکن جفت‌ارزهای اصلی و قدرت ارزها", 0xFF246A9B.toInt())
+        val indicatorPanel = card()
+        indicatorPanel.addView(txt("شاخص‌های تکنیکال", 16f, Color.WHITE, true))
+        indicatorPanel.addView(txt("خلاصه روند و مومنتوم نماد انتخاب‌شده", 11f, muted))
+        analysisView = txt("EMA50  •  RSI14  •  ATR14\nپس از دریافت داده بازار محاسبه می‌شوند.", 13f, Color.WHITE)
+        indicatorPanel.addView(analysisView)
+        analysisPage.addView(indicatorPanel)
+
+        val scannerPanel = card()
+        scannerPanel.addView(txt("اسکنر بازار و قدرت ارزها", 16f, Color.WHITE, true))
+        scannerPanel.addView(txt("مقایسه تغییرات تقریبی جفت‌ارزهای اصلی بر اساس کندل‌های یک‌ساعته", 11f, muted))
+        val scanButton = actionButton("شروع اسکن بازار", 0xFF246A9B.toInt())
         scanButton.setOnClickListener { runMajorPairScanner() }
-        analyticsPanel.addView(scanButton)
+        scannerPanel.addView(scanButton)
         scannerView = txt("اسکن بازار هنوز اجرا نشده است.", 12f, muted)
-        analyticsPanel.addView(scannerView)
-        val backtestButton = actionButton("اجرای بک‌تست روی کندل‌های دریافت‌شده", 0xFF8056A8.toInt())
+        scannerPanel.addView(scannerView)
+        analysisPage.addView(scannerPanel)
+
+        val backtestPanel = card()
+        backtestPanel.addView(txt("آزمایش استراتژی", 16f, Color.WHITE, true))
+        backtestPanel.addView(txt("بک‌تست روی کندل‌های تاریخی دریافت‌شده؛ نتیجه تضمین عملکرد آینده نیست.", 11f, muted))
+        val backtestButton = actionButton("اجرای بک‌تست", 0xFF8056A8.toInt())
         backtestButton.setOnClickListener { runHistoricalBacktest() }
-        analyticsPanel.addView(backtestButton)
-        backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا دادهٔ بازار را دریافت کنید.", 12f, muted)
-        analyticsPanel.addView(backtestView)
-        analysisPage.addView(analyticsPanel)
+        backtestPanel.addView(backtestButton)
+        backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا داده بازار را دریافت کنید.", 12f, muted)
+        backtestPanel.addView(backtestView)
+        analysisPage.addView(backtestPanel)
 
         val tradePanel = card()
         tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
@@ -737,6 +748,7 @@ class MainActivity : Activity() {
         Thread {
             val pairs = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
             val changes = linkedMapOf<String, Double>()
+            val latestPrices = linkedMapOf<String, Double>()
             val errors = mutableListOf<String>()
             for (pair in pairs) {
                 try {
@@ -744,6 +756,7 @@ class MainActivity : Activity() {
                     val first = bars[maxOf(0, bars.size - 25)].close
                     val last = bars.last().close
                     changes[pair] = (last / first - 1.0) * 100.0
+                    latestPrices[pair] = last
                 } catch (_: Exception) { errors.add(pair) }
             }
             val strength = mutableMapOf<String, MutableList<Double>>()
@@ -760,6 +773,12 @@ class MainActivity : Activity() {
                 }
                 val strengthLine = ranked.joinToString("  •  ") {
                     "${it.key} ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
+                }
+                watchlistQuotes = latestPrices.mapValues { (pair, price) -> price to (changes[pair] ?: 0.0) }
+                watchlistView.text = pairs.joinToString("\n") { pair ->
+                    val quote = watchlistQuotes[pair]
+                    if (quote == null) "$pair  •  داده در دسترس نیست"
+                    else "$pair   ${fmt(quote.first)}   ${String.format(java.util.Locale.US, "%+.2f", quote.second)}%"
                 }
                 scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از کندل‌های یک‌ساعته):\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
                     if (errors.isNotEmpty()) "\nداده دریافت نشد: ${errors.joinToString()}" else ""
