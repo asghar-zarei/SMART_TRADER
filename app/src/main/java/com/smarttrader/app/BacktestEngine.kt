@@ -1,0 +1,145 @@
+package com.smarttrader.app
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+data class BacktestTrade(
+    val side: String,
+    val entry: Double,
+    val exit: Double,
+    val netPips: Double,
+    val riskPips: Double,
+    val exitReason: String
+)
+
+data class BacktestResult(
+    val trades: List<BacktestTrade>,
+    val wins: Int,
+    val losses: Int,
+    val netPips: Double,
+    val grossProfitPips: Double,
+    val grossLossPips: Double,
+    val maxDrawdownPips: Double,
+    val profitFactor: Double,
+    val winRate: Double,
+    val averageRPips: Double
+)
+
+object BacktestEngine {
+    private data class Position(
+        val side: String,
+        val entry: Double,
+        val stop: Double,
+        val target: Double,
+        val riskPips: Double
+    )
+
+    fun run(bars: List<MarketBar>, pair: String, assumedSpreadPips: Double = 1.0): BacktestResult {
+        require(bars.size >= 60) { "برای بک‌تست حداقل ۶۰ کندل لازم است." }
+        require(assumedSpreadPips >= 0.0) { "اسپرد فرضی نامعتبر است." }
+        val pip = if (pair.endsWith("JPY")) 0.01 else 0.0001
+        val completed = mutableListOf<BacktestTrade>()
+        var position: Position? = null
+        var equity = 0.0
+        var peak = 0.0
+        var maxDrawdown = 0.0
+
+        fun finish(pos: Position, exit: Double, reason: String) {
+            val direction = if (pos.side == "BUY") 1.0 else -1.0
+            val gross = (exit - pos.entry) / pip * direction
+            val net = gross - assumedSpreadPips
+            completed.add(BacktestTrade(pos.side, pos.entry, exit, net, pos.riskPips, reason))
+            equity += net
+            peak = max(peak, equity)
+            maxDrawdown = max(maxDrawdown, peak - equity)
+        }
+
+        for (i in 51 until bars.size) {
+            val candle = bars[i]
+            val active = position
+            if (active != null) {
+                val stopHit = if (active.side == "BUY") candle.low <= active.stop else candle.high >= active.stop
+                val targetHit = if (active.side == "BUY") candle.high >= active.target else candle.low <= active.target
+                if (stopHit || targetHit) {
+                    // Conservative intrabar assumption: if both levels are touched, stop is filled first.
+                    val exit = if (stopHit) active.stop else active.target
+                    finish(active, exit, if (stopHit) "SL" else "TP")
+                    position = null
+                }
+            }
+
+            if (position == null && i < bars.lastIndex) {
+                val previous = bars[i - 1]
+                val current = bars[i]
+                val ema = emaAt(bars, i, 50)
+                val atr = atrAt(bars, i, 14)
+                if (atr > 0.0 && atr.isFinite()) {
+                    val bullishEngulfing = previous.close < previous.open &&
+                        current.close > current.open &&
+                        current.close > previous.open && current.open < previous.close
+                    val bearishEngulfing = previous.close > previous.open &&
+                        current.close < current.open &&
+                        current.close < previous.open && current.open > previous.close
+                    val side = when {
+                        bullishEngulfing && current.close > ema -> "BUY"
+                        bearishEngulfing && current.close < ema -> "SELL"
+                        else -> null
+                    }
+                    if (side != null) {
+                        // Enter at the next candle open to avoid using the signal candle's closing price as a fill.
+                        val entry = bars[i + 1].open
+                        val distance = atr * 1.5
+                        val stop = if (side == "BUY") entry - distance else entry + distance
+                        val target = if (side == "BUY") entry + distance * 1.5 else entry - distance * 1.5
+                        position = Position(side, entry, stop, target, distance / pip)
+                    }
+                }
+            }
+        }
+
+        position?.let { finish(it, bars.last().close, "END") }
+        val wins = completed.count { it.netPips > 0.0 }
+        val losses = completed.count { it.netPips < 0.0 }
+        val profit = completed.filter { it.netPips > 0.0 }.sumOf { it.netPips }
+        val loss = -completed.filter { it.netPips < 0.0 }.sumOf { it.netPips }
+        val net = completed.sumOf { it.netPips }
+        val pf = if (loss > 0.0) profit / loss else if (profit > 0.0) Double.POSITIVE_INFINITY else 0.0
+        val avgR = completed.map { if (it.riskPips > 0.0) it.netPips / it.riskPips else 0.0 }.average()
+            .takeIf { it.isFinite() } ?: 0.0
+        return BacktestResult(
+            trades = completed,
+            wins = wins,
+            losses = losses,
+            netPips = net,
+            grossProfitPips = profit,
+            grossLossPips = loss,
+            maxDrawdownPips = maxDrawdown,
+            profitFactor = pf,
+            winRate = if (completed.isEmpty()) 0.0 else wins * 100.0 / completed.size,
+            averageRPips = avgR
+        )
+    }
+
+    private fun emaAt(bars: List<MarketBar>, end: Int, period: Int): Double {
+        val start = end - period + 1
+        val k = 2.0 / (period + 1.0)
+        var value = (start..end).take(period).map { bars[it].close }.average()
+        for (i in start + period until end + 1) value = bars[i].close * k + value * (1.0 - k)
+        return value
+    }
+
+    private fun atrAt(bars: List<MarketBar>, end: Int, period: Int): Double {
+        val start = max(1, end - period + 1)
+        var total = 0.0
+        var count = 0
+        for (i in start..end) {
+            val current = bars[i]
+            val previousClose = bars[i - 1].close
+            total += max(current.high - current.low,
+                max(abs(current.high - previousClose), abs(current.low - previousClose)))
+            count++
+        }
+        return if (count == 0) 0.0 else total / count
+    }
+}
