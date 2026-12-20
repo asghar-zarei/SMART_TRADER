@@ -37,8 +37,29 @@ object BacktestEngine {
 
     fun run(bars: List<MarketBar>, pair: String, assumedSpreadPips: Double = 1.0): BacktestResult {
         require(bars.size >= 60) { "برای بک‌تست حداقل ۶۰ کندل لازم است." }
-        require(assumedSpreadPips >= 0.0) { "اسپرد فرضی نامعتبر است." }
-        val pip = if (pair.endsWith("JPY")) 0.01 else 0.0001
+        require(assumedSpreadPips.isFinite() && assumedSpreadPips >= 0.0) {
+            "اسپرد فرضی باید عددی معتبر و غیرمنفی باشد."
+        }
+        require(pair.trim().isNotEmpty()) { "نماد معاملاتی مشخص نشده است." }
+        for (i in bars.indices) {
+            val bar = bars[i]
+            require(bar.time > 0L && bar.open.isFinite() && bar.high.isFinite() &&
+                bar.low.isFinite() && bar.close.isFinite()) {
+                "داده کندل شماره ${i + 1} نامعتبر است."
+            }
+            require(bar.open > 0.0 && bar.high > 0.0 && bar.low > 0.0 && bar.close > 0.0 &&
+                bar.high >= max(bar.open, bar.close) &&
+                bar.low <= min(bar.open, bar.close) && bar.high >= bar.low) {
+                "ساختار قیمت کندل شماره ${i + 1} نامعتبر است."
+            }
+            if (i > 0) {
+                require(bar.time > bars[i - 1].time) {
+                    "زمان کندل‌ها باید صعودی و بدون تکرار باشد."
+                }
+            }
+        }
+        val normalizedPair = pair.trim().uppercase().replace("/", "").replace("_", "")
+        val pip = if (normalizedPair.endsWith("JPY")) 0.01 else 0.0001
         val completed = mutableListOf<BacktestTrade>()
         var position: Position? = null
         var equity = 0.0
