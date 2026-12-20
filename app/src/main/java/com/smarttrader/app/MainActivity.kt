@@ -131,6 +131,8 @@ class MainActivity : Activity() {
     private lateinit var compareChartWebView: WebView
     private var marketLoadInProgress = false
     private var authToken: String? = null
+    private var selectedStrategy: StrategyConfig = StrategyConfig.BALANCED
+    private lateinit var strategyView: TextView
     private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
 
     data class PaperTrade(val side: String, val entry: Double, val sl: Double, val tp: Double, val lots: Double)
@@ -139,6 +141,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadState()
         selectedPair = prefs.getString("selected_pair", "EURUSD") ?: "EURUSD"
+        selectedStrategy = StrategyConfig.byId(prefs.getString("strategy_id", StrategyConfig.BALANCED.id))
         authToken = readSecureValue("access_token")
         buildUi()
         refresh()
@@ -440,12 +443,18 @@ class MainActivity : Activity() {
 
         val backtestPanel = card()
         backtestPanel.addView(txt("آزمایش استراتژی", 16f, Color.WHITE, true))
-        backtestPanel.addView(txt("بک‌تست روی کندل‌های تاریخی دریافت‌شده؛ نتیجه تضمین عملکرد آینده نیست.", 11f, muted))
+        backtestPanel.addView(txt("پروفایل‌های قابل تنظیم EMA، ATR، حدضرر و نسبت سود به زیان؛ الهام‌گرفته از ساختار استراتژی Freqtrade.", 11f, muted))
+        strategyView = txt("", 12f, Color.WHITE, true)
+        backtestPanel.addView(strategyView)
+        val chooseStrategy = actionButton("انتخاب پروفایل استراتژی", 0xFF315C87.toInt())
+        chooseStrategy.setOnClickListener { showStrategyPicker() }
+        backtestPanel.addView(chooseStrategy)
         val backtestButton = actionButton("اجرای بک‌تست", 0xFF8056A8.toInt())
         backtestButton.setOnClickListener { runHistoricalBacktest() }
         backtestPanel.addView(backtestButton)
         backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا داده بازار را دریافت کنید.", 12f, muted)
         backtestPanel.addView(backtestView)
+        updateStrategyLabel()
         analysisPage.addView(backtestPanel)
 
         val tradePanel = card()
@@ -796,22 +805,39 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun updateStrategyLabel() {
+        strategyView.text = "${selectedStrategy.name} • EMA ${selectedStrategy.emaPeriod} • ATR ${selectedStrategy.atrPeriod} • SL ${selectedStrategy.stopAtrMultiplier}×ATR • RR 1:${selectedStrategy.rewardRisk} • Spread ${selectedStrategy.assumedSpreadPips} pip"
+    }
+
+    private fun showStrategyPicker() {
+        val options = StrategyConfig.ALL.map { it.name }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("پروفایل استراتژی")
+            .setItems(options) { _, which ->
+                selectedStrategy = StrategyConfig.ALL[which]
+                prefs.edit().putString("strategy_id", selectedStrategy.id).apply()
+                updateStrategyLabel()
+                backtestView.text = "پروفایل تغییر کرد؛ برای نتیجه جدید بک‌تست را دوباره اجرا کنید."
+            }.setNegativeButton("لغو", null).show()
+    }
+
     private fun runHistoricalBacktest() {
         val bars = marketBars.toList()
         val pair = selectedPair
-        if (bars.size < 60) {
-            backtestView.text = "داده کافی نیست؛ ابتدا برای این نماد و تایم‌فریم کندل‌ها را به‌روزرسانی کنید. حداقل ۶۰ کندل لازم است."
+        val config = selectedStrategy
+        val requiredBars = maxOf(60, config.emaPeriod + 2, config.atrPeriod + 2)
+        if (bars.size < requiredBars) {
+            backtestView.text = "داده کافی نیست؛ برای پروفایل انتخاب‌شده حداقل $requiredBars کندل لازم است."
             return
         }
         backtestView.text = "در حال اجرای بک‌تست روی ${bars.size} کندل $pair..."
         Thread {
             try {
-                val result = BacktestEngine.run(bars, pair, 1.0)
+                val result = BacktestEngine.run(bars, pair, config)
                 val pf = if (result.profitFactor.isInfinite()) "∞" else String.format(java.util.Locale.US, "%.2f", result.profitFactor)
                 val recent = result.trades.takeLast(5).asReversed().joinToString("\n") {
                     "${it.side} • ${String.format(java.util.Locale.US, "%+.1f", it.netPips)} پیپ • ${it.exitReason}"
                 }.ifBlank { "معامله‌ای تولید نشد." }
-                val report = "گزارش بک‌تست $pair\n" +
+                val report = "گزارش بک‌تست $pair • ${config.name}\n" +
                     "تعداد معاملات: ${result.trades.size} | برد: ${result.wins} | باخت: ${result.losses}\n" +
                     "نرخ برد: ${String.format(java.util.Locale.US, "%.1f", result.winRate)}%\n" +
                     "خالص نتیجه: ${String.format(java.util.Locale.US, "%+.1f", result.netPips)} پیپ\n" +
@@ -819,7 +845,7 @@ class MainActivity : Activity() {
                     "بیشترین افت سرمایه: ${String.format(java.util.Locale.US, "%.1f", result.maxDrawdownPips)} پیپ\n" +
                     "میانگین R: ${String.format(java.util.Locale.US, "%+.2f", result.averageRPips)}\n" +
                     "۵ معامله آخر:\n$recent\n" +
-                    "فرض‌ها: ورود در بازشدن کندل بعدی، SL در برخورد هم‌زمان اولویت دارد، اسپرد رفت‌وبرگشت فرضی ۱ پیپ؛ بدون کمیسیون، لغزش و گپ واقعی."
+                    "تنظیمات: EMA ${config.emaPeriod}، ATR ${config.atrPeriod}، حدضرر ${config.stopAtrMultiplier}×ATR، نسبت سود به زیان 1:${config.rewardRisk}، اسپرد رفت‌وبرگشت ${config.assumedSpreadPips} پیپ. ورود در بازشدن کندل بعدی؛ در برخورد هم‌زمان SL اولویت دارد. کمیسیون، لغزش و گپ لحاظ نشده‌اند."
                 runOnUiThread {
                     if (!isFinishing && pair == selectedPair) backtestView.text = report
                 }
@@ -1158,11 +1184,13 @@ class MainActivity : Activity() {
     }
 
     private fun evaluateSignal() {
-        val a = atr()
-        if (a <= 0 || candles.size < 51) return
+        if (selectedPair.endsWith("USDT")) return
+        val config = selectedStrategy
+        val a = atr(config.atrPeriod)
+        if (a <= 0 || candles.size < maxOf(51, config.emaPeriod + 1)) return
         val prev = candles[candles.lastIndex - 1]
         val cur = candles.last()
-        val trend = ema(50)
+        val trend = ema(config.emaPeriod)
         val bull = prev.c < prev.o && cur.c > cur.o && cur.c > prev.o && cur.o < prev.c
         val bear = prev.c > prev.o && cur.c < cur.o && cur.c < prev.o && cur.o > prev.c
         val side = when {
@@ -1170,10 +1198,10 @@ class MainActivity : Activity() {
             bear && cur.c < trend -> "SELL"
             else -> return
         }
-        val riskDistance = a * 1.5
+        val riskDistance = a * config.stopAtrMultiplier
         val entry = cur.c
         val sl = if (side == "BUY") entry - riskDistance else entry + riskDistance
-        val tp = if (side == "BUY") entry + riskDistance * 1.5 else entry - riskDistance * 1.5
+        val tp = if (side == "BUY") entry + riskDistance * config.rewardRisk else entry - riskDistance * config.rewardRisk
         // USD-account approximation: $10 per pip per 1.00 lot; pip = 0.0001.
         val lots = ((balance * 0.0025) / (riskDistance / 0.0001 * 10.0))
             .coerceIn(0.01, 100.0)
