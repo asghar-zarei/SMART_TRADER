@@ -7,6 +7,19 @@ import java.net.URLEncoder
 
 data class MarketBar(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double)
 
+
+object MarketUniverse {
+    // 7 majors + 21 liquid major crosses. Availability is verified at scan time.
+    val forexPairs = listOf(
+        "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD",
+        "EURGBP", "EURJPY", "EURCHF", "EURCAD", "EURAUD", "EURNZD",
+        "GBPJPY", "GBPCHF", "GBPCAD", "GBPAUD", "GBPNZD",
+        "AUDJPY", "AUDCHF", "AUDCAD", "AUDNZD",
+        "NZDJPY", "NZDCHF", "NZDCAD",
+        "CADJPY", "CADCHF", "CHFJPY"
+    )
+}
+
 object MarketDataClient {
     fun fetch(pair: String, interval: String): List<MarketBar> {
         if (pair.uppercase().endsWith("USDT")) return fetchBinanceSpot(pair.uppercase(), interval)
