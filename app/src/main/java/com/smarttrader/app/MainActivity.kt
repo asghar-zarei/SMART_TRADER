@@ -635,7 +635,20 @@ class MainActivity : Activity() {
             bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         root.addView(bottom)
+        // Keep the app content clear of Android's status and navigation bars.
+        window.statusBarColor = bg
+        window.navigationBarColor = 0xFF0D1B2B.toInt()
         setContentView(root)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(
+                view.paddingLeft,
+                insets.systemWindowInsetTop,
+                view.paddingRight,
+                insets.systemWindowInsetBottom
+            )
+            insets
+        }
+        root.requestApplyInsets()
     }
 
 
