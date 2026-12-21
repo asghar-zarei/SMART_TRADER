@@ -297,7 +297,7 @@ class MainActivity : Activity() {
         watchlistPanel.addView(txt("جفت‌ارزهای منتخب؛ لمس هر نماد برای باز کردن نمودار", 11f, muted))
         watchlistView = txt("برای دریافت قیمت‌ها، اسکن بازار را اجرا کنید.", 12f, muted)
         watchlistPanel.addView(watchlistView)
-        val watchlistSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
+        val watchlistSymbols = MarketUniverse.forexPairs
         watchlistSymbols.chunked(2).forEach { rowSymbols ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             rowSymbols.forEach { symbol ->
@@ -1027,44 +1027,62 @@ class MainActivity : Activity() {
     }
 
     private fun runMajorPairScanner() {
-        scannerView.text = "در حال اسکن ۷ جفت‌ارز اصلی؛ دریافت داده از منبع عمومی..."
+        val pairs = MarketUniverse.forexPairs
+        scannerView.text = "در حال اسکن ${pairs.size} جفت‌ارز فارکس؛ دریافت موازی داده‌ها..."
         Thread {
-            val pairs = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD")
-            val changes = linkedMapOf<String, Double>()
-            val latestPrices = linkedMapOf<String, Double>()
-            val errors = mutableListOf<String>()
-            for (pair in pairs) {
-                try {
-                    val bars = MarketDataClient.fetch(pair, "60m")
-                    val first = bars[maxOf(0, bars.size - 25)].close
-                    val last = bars.last().close
-                    changes[pair] = (last / first - 1.0) * 100.0
-                    latestPrices[pair] = last
-                } catch (_: Exception) { errors.add(pair) }
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(6)
+            val changes = java.util.concurrent.ConcurrentHashMap<String, Double>()
+            val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
+            val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
+            try {
+                val jobs = pairs.map { pair ->
+                    executor.submit {
+                        try {
+                            val bars = MarketDataClient.fetch(pair, "60m")
+                            if (bars.size < 25) error("داده ناکافی")
+                            val first = bars[bars.size - 25].close
+                            val last = bars.last().close
+                            if (first <= 0.0 || !first.isFinite() || !last.isFinite()) error("قیمت نامعتبر")
+                            changes[pair] = (last / first - 1.0) * 100.0
+                            latestPrices[pair] = last
+                        } catch (_: Exception) {
+                            errors.add(pair)
+                        }
+                    }
+                }
+                jobs.forEach { job ->
+                    try { job.get(22, java.util.concurrent.TimeUnit.SECONDS) }
+                    catch (_: Exception) { job.cancel(true) }
+                }
+            } finally {
+                executor.shutdownNow()
             }
             val strength = mutableMapOf<String, MutableList<Double>>()
             changes.forEach { (pair, change) ->
-                val base = pair.substring(0, 3); val quote = pair.substring(3, 6)
+                val base = pair.substring(0, 3)
+                val quote = pair.substring(3, 6)
                 strength.getOrPut(base) { mutableListOf() }.add(change)
                 strength.getOrPut(quote) { mutableListOf() }.add(-change)
             }
-            val ranked = strength.mapValues { (_, values) -> values.average() }.entries.sortedByDescending { it.value }
+            val ranked = strength.mapValues { (_, values) -> values.average() }
+                .entries.sortedByDescending { it.value }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 val pairLines = changes.entries.sortedByDescending { it.value }.joinToString("\n") {
                     "${it.key}: ${if (it.value >= 0) "+" else ""}${String.format(java.util.Locale.US, "%.2f", it.value)}%"
-                }
+                }.ifBlank { "هیچ نمادی از فید عمومی داده معتبر دریافت نکرد." }
                 val strengthLine = ranked.joinToString("  •  ") {
                     "${it.key} ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
-                }
+                }.ifBlank { "قدرت ارزها قابل محاسبه نیست." }
                 watchlistQuotes = latestPrices.mapValues { (pair, price) -> price to (changes[pair] ?: 0.0) }
                 watchlistView.text = pairs.joinToString("\n") { pair ->
                     val quote = watchlistQuotes[pair]
                     if (quote == null) "$pair  •  داده در دسترس نیست"
                     else "$pair   ${fmt(quote.first)}   ${String.format(java.util.Locale.US, "%+.2f", quote.second)}%"
                 }
-                scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از کندل‌های یک‌ساعته):\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
-                    if (errors.isNotEmpty()) "\nداده دریافت نشد: ${errors.joinToString()}" else ""
+                scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از ۲۵ کندل یک‌ساعته):\n" +
+                    "داده معتبر: ${changes.size} از ${pairs.size} نماد\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
+                    if (errors.isNotEmpty()) "\nداده دریافت نشد/مهلت تمام شد: ${errors.distinct().sorted().joinToString()}" else ""
             }
         }.start()
     }
