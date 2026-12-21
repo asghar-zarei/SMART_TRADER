@@ -8,6 +8,9 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity
+            android:name=".MossConnectionActivity"
+            android:exported="false" />
+        <activity
             android:name=".OpenChartsPreviewActivity"
             android:exported="false" />
         <activity
