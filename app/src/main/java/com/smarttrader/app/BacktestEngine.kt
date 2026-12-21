@@ -11,7 +11,9 @@ data class StrategyConfig(
     val atrPeriod: Int,
     val stopAtrMultiplier: Double,
     val rewardRisk: Double,
-    val assumedSpreadPips: Double
+    val assumedSpreadPips: Double,
+    val assumedSlippagePips: Double = 0.2,
+    val assumedCommissionPips: Double = 0.5
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank())
@@ -19,12 +21,14 @@ data class StrategyConfig(
         require(stopAtrMultiplier.isFinite() && stopAtrMultiplier > 0.0)
         require(rewardRisk.isFinite() && rewardRisk > 0.0)
         require(assumedSpreadPips.isFinite() && assumedSpreadPips >= 0.0)
+        require(assumedSlippagePips.isFinite() && assumedSlippagePips >= 0.0)
+        require(assumedCommissionPips.isFinite() && assumedCommissionPips >= 0.0)
     }
 
     companion object {
-        val BALANCED = StrategyConfig("balanced", "متعادل EMA50", 50, 14, 1.5, 1.5, 1.0)
-        val CONSERVATIVE = StrategyConfig("conservative", "محافظ EMA100", 100, 21, 2.0, 1.5, 1.2)
-        val FAST = StrategyConfig("fast", "سریع EMA20", 20, 10, 1.2, 2.0, 1.0)
+        val BALANCED = StrategyConfig("balanced", "متعادل EMA50", 50, 14, 1.5, 1.5, 1.0, 0.2, 0.5)
+        val CONSERVATIVE = StrategyConfig("conservative", "محافظ EMA100", 100, 21, 2.0, 1.5, 1.2, 0.2, 0.5)
+        val FAST = StrategyConfig("fast", "سریع EMA20", 20, 10, 1.2, 2.0, 1.0, 0.3, 0.5)
         val ALL = listOf(BALANCED, CONSERVATIVE, FAST)
 
         fun byId(id: String?): StrategyConfig = ALL.firstOrNull { it.id == id } ?: BALANCED
@@ -50,7 +54,10 @@ data class BacktestResult(
     val maxDrawdownPips: Double,
     val profitFactor: Double,
     val winRate: Double,
-    val averageRPips: Double
+    val averageRPips: Double,
+    val totalSpreadCostPips: Double,
+    val totalSlippageCostPips: Double,
+    val totalCommissionCostPips: Double
 )
 
 object BacktestEngine {
@@ -69,13 +76,21 @@ object BacktestEngine {
         bars: List<MarketBar>,
         pair: String,
         config: StrategyConfig,
-        assumedSpreadPips: Double = config.assumedSpreadPips
+        assumedSpreadPips: Double = config.assumedSpreadPips,
+        assumedSlippagePips: Double = config.assumedSlippagePips,
+        assumedCommissionPips: Double = config.assumedCommissionPips
     ): BacktestResult {
         require(bars.size >= maxOf(60, config.emaPeriod + 2, config.atrPeriod + 2)) {
             "برای این تنظیم استراتژی حداقل ${maxOf(60, config.emaPeriod + 2, config.atrPeriod + 2)} کندل لازم است."
         }
         require(assumedSpreadPips.isFinite() && assumedSpreadPips >= 0.0) {
             "اسپرد فرضی باید عددی معتبر و غیرمنفی باشد."
+        }
+        require(assumedSlippagePips.isFinite() && assumedSlippagePips >= 0.0) {
+            "لغزش فرضی باید عددی معتبر و غیرمنفی باشد."
+        }
+        require(assumedCommissionPips.isFinite() && assumedCommissionPips >= 0.0) {
+            "کمیسیون معادل پیپ باید عددی معتبر و غیرمنفی باشد."
         }
         require(pair.trim().isNotEmpty()) { "نماد معاملاتی مشخص نشده است." }
         for (i in bars.indices) {
@@ -102,11 +117,18 @@ object BacktestEngine {
         var equity = 0.0
         var peak = 0.0
         var maxDrawdown = 0.0
+        var totalSpreadCost = 0.0
+        var totalSlippageCost = 0.0
+        var totalCommissionCost = 0.0
 
         fun finish(pos: Position, exit: Double, reason: String) {
             val direction = if (pos.side == "BUY") 1.0 else -1.0
             val gross = (exit - pos.entry) / pip * direction
-            val net = gross - assumedSpreadPips
+            // Costs are round-turn estimates in pip-equivalent units, applied once per completed trade.
+            totalSpreadCost += assumedSpreadPips
+            totalSlippageCost += assumedSlippagePips
+            totalCommissionCost += assumedCommissionPips
+            val net = gross - assumedSpreadPips - assumedSlippagePips - assumedCommissionPips
             completed.add(BacktestTrade(pos.side, pos.entry, exit, net, pos.riskPips, reason))
             equity += net
             peak = max(peak, equity)
@@ -176,7 +198,10 @@ object BacktestEngine {
             maxDrawdownPips = maxDrawdown,
             profitFactor = pf,
             winRate = if (completed.isEmpty()) 0.0 else wins * 100.0 / completed.size,
-            averageRPips = avgR
+            averageRPips = avgR,
+            totalSpreadCostPips = totalSpreadCost,
+            totalSlippageCostPips = totalSlippageCost,
+            totalCommissionCostPips = totalCommissionCost
         )
     }
 
