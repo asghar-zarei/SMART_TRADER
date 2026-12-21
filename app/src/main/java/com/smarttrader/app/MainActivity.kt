@@ -233,7 +233,7 @@ class MainActivity : Activity() {
                 visibility = if (index == 0) View.VISIBLE else View.GONE
                 clipToPadding = false
                 setPadding(0, 0, 0, dp(12))
-                addView(pageView, ScrollView.LayoutParams(-1, -2))
+                addView(pageView, android.view.ViewGroup.LayoutParams(-1, -2))
                 content.addView(this, FrameLayout.LayoutParams(-1, -1))
             }
         }
