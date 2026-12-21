@@ -1,65 +1,84 @@
-import os
-import sqlite3
-from pathlib import Path
-from uuid import uuid4
-from datetime import datetime, timezone
+import httpx
+from .auth import AuthContext
 from .config import settings
 from .schemas import AgentRunResponse, PaperOrderResponse, Side
+from datetime import datetime, timezone
+from uuid import uuid4
 
 
-def _connect() -> sqlite3.Connection:
-    path = settings.database_path
-    if path != ":memory:":
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _headers(auth: AuthContext, *, representation: bool = False) -> dict[str, str]:
+    key = settings.supabase_publishable_key.get_secret_value()
+    if not settings.supabase_url or not key:
+        raise RuntimeError("Supabase database configuration is missing")
+    headers = {
+        "apikey": key,
+        "Authorization": f"Bearer {auth.access_token}",
+        "Content-Type": "application/json",
+    }
+    if representation:
+        headers["Prefer"] = "return=representation"
+    return headers
 
 
-def init_store() -> None:
-    with _connect() as conn:
-        conn.execute("""
-        create table if not exists agent_runs (
-          id text primary key, user_id text not null, symbol text not null,
-          created_at text not null, payload text not null
-        )""")
-        conn.execute("""
-        create table if not exists paper_orders (
-          id text primary key, run_id text not null unique, user_id text not null,
-          symbol text not null, side text not null, quantity real not null,
-          entry real not null, stop_loss real not null, take_profit real not null,
-          status text not null, created_at text not null
-        )""")
-        conn.execute("create index if not exists idx_runs_user_created on agent_runs(user_id, created_at desc)")
-        conn.execute("create index if not exists idx_orders_user_created on paper_orders(user_id, created_at desc)")
+async def save_run(run: AgentRunResponse, auth: AuthContext) -> None:
+    if run.user_id != auth.user_id:
+        raise PermissionError("Run owner does not match authenticated user")
+    body = {
+        "id": run.id,
+        "user_id": auth.user_id,
+        "symbol": run.symbol,
+        "timeframe": run.timeframe,
+        "created_at": run.created_at.isoformat(),
+        "payload": run.model_dump(mode="json"),
+    }
+    async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+        response = await client.post(
+            settings.supabase_url.rstrip("/") + "/rest/v1/agent_runs",
+            headers=_headers(auth),
+            json=body,
+        )
+    response.raise_for_status()
 
 
-def save_run(run: AgentRunResponse) -> None:
-    with _connect() as conn:
-        conn.execute("insert into agent_runs(id,user_id,symbol,created_at,payload) values(?,?,?,?,?)",
-                     (run.id, run.user_id, run.symbol, run.created_at.isoformat(), run.model_dump_json()))
+async def get_run(run_id: str, auth: AuthContext) -> AgentRunResponse | None:
+    async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+        response = await client.get(
+            settings.supabase_url.rstrip("/") + "/rest/v1/agent_runs",
+            headers=_headers(auth),
+            params={"id": f"eq.{run_id}", "user_id": f"eq.{auth.user_id}", "select": "payload", "limit": "1"},
+        )
+    response.raise_for_status()
+    rows = response.json()
+    if not rows:
+        return None
+    return AgentRunResponse.model_validate(rows[0]["payload"])
 
 
-def get_run(run_id: str, user_id: str) -> AgentRunResponse | None:
-    with _connect() as conn:
-        row = conn.execute("select payload from agent_runs where id=? and user_id=?", (run_id, user_id)).fetchone()
-    return AgentRunResponse.model_validate_json(row["payload"]) if row else None
-
-
-def create_paper_order(run: AgentRunResponse) -> PaperOrderResponse:
+async def create_paper_order(run: AgentRunResponse, auth: AuthContext) -> PaperOrderResponse:
+    if run.user_id != auth.user_id:
+        raise PermissionError("Run owner does not match authenticated user")
     if run.consensus == Side.HOLD or not run.risk.passed or run.stop_loss is None or run.take_profit is None:
         raise ValueError("This agent run is not eligible for paper execution")
     order = PaperOrderResponse(
-        id=str(uuid4()), run_id=run.id, user_id=run.user_id, symbol=run.symbol,
+        id=str(uuid4()), run_id=run.id, user_id=auth.user_id, symbol=run.symbol,
         side=run.consensus, quantity=run.risk.quantity, entry=run.entry,
         stop_loss=run.stop_loss, take_profit=run.take_profit,
         status="OPEN_PAPER", created_at=datetime.now(timezone.utc),
     )
-    with _connect() as conn:
-        conn.execute("""insert into paper_orders
-        (id,run_id,user_id,symbol,side,quantity,entry,stop_loss,take_profit,status,created_at)
-        values(?,?,?,?,?,?,?,?,?,?,?)""",
-        (order.id, order.run_id, order.user_id, order.symbol, order.side.value,
-         order.quantity, order.entry, order.stop_loss, order.take_profit,
-         order.status, order.created_at.isoformat()))
+    body = {
+        "id": order.id, "run_id": order.run_id, "user_id": auth.user_id,
+        "symbol": order.symbol, "side": order.side.value, "quantity": order.quantity,
+        "entry": order.entry, "stop_loss": order.stop_loss,
+        "take_profit": order.take_profit, "status": order.status,
+        "created_at": order.created_at.isoformat(),
+    }
+    async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+        response = await client.post(
+            settings.supabase_url.rstrip("/") + "/rest/v1/paper_orders",
+            headers=_headers(auth, representation=True),
+            json=body,
+        )
+    if response.status_code == 409:
+        raise ValueError("A paper order already exists for this run")
+    response.raise_for_status()
     return order

@@ -4,19 +4,19 @@ This is the first independently implemented backend slice for AI TRADER. It is i
 
 ## What works
 
-- Authenticates every user-scoped API request by validating the Supabase access token against Supabase Auth `/auth/v1/user`.
+- Validates every user-scoped request by asking Supabase Auth to verify the caller's access token.
+- Uses the same user token against Supabase PostgREST, so database Row Level Security enforces ownership. No service-role key is used.
 - Runs three independent, explainable technical-analysis agents: trend (EMA50), momentum (RSI14), and candle direction.
 - Coordinates findings into BUY / SELL / HOLD. If an OpenAI-compatible provider is configured, a bounded coordinator call may synthesize the supplied evidence; otherwise the API explicitly reports `local_consensus`.
 - Calculates position quantity from account balance, configured risk percentage, and stop distance.
-- Saves user-scoped runs and creates a paper order only after an explicit approval request.
-- Rejects HOLD proposals, invalid candle sequences, and duplicate paper orders.
+- Persists analysis runs and paper orders in the user's Supabase project.
+- Creates a paper order only after an explicit approval request; HOLD proposals and duplicate orders are rejected.
 
 ## What is not implemented
 
-- No live broker execution, deposits, withdrawals, custody, social feed, copy-trading, or multi-agent autonomous loop.
-- The local SQLite store is for a single-instance MVP/development only. It is not a horizontally scalable production datastore and should be replaced with a managed persistent database before public deployment.
-- No historical performance or profitability claim is made. Market data supplied to this API must include its source and freshness in the client workflow; this MVP does not independently verify the data vendor.
+- No live broker execution, deposits, withdrawals, custody, social feed, or copy-trading.
 - The optional LLM coordinator does not get broker tools or order execution permissions. Risk checks remain deterministic.
+- No historical performance or profitability claim is made. Market data supplied to this API is not independently checked against the data vendor.
 
 ## Run locally
 
@@ -40,26 +40,14 @@ OpenAPI docs: `/docs`; health check: `/health`.
 - `GET /v1/agent-runs/{run_id}` — fetch only the authenticated user's run.
 - `POST /v1/agent-runs/{run_id}/paper-order` — explicitly approve one paper order.
 
-Example request:
-
-```json
-{
-  "symbol": "EURUSD",
-  "timeframe": "M5",
-  "account_balance": 10000,
-  "risk_percent": 0.5,
-  "candles": [
-    {"time": 1700000000, "open": 1.08, "high": 1.081, "low": 1.079, "close": 1.0805}
-  ]
-}
-```
-
-The example shows the candle shape only; the API requires at least 55 ascending, unique candles.
+The analysis endpoint requires at least 55 ascending, unique OHLC candles. Each candle has `time, open, high, low, close`. The API returns the three agent findings, consensus, entry, stop, target, confidence, and risk calculation.
 
 ## Configuration
 
 See `.env.example`. Never use a Supabase secret/service-role key here. The API only needs the publishable key plus the end-user's Supabase bearer token. Optional model-provider credentials belong only in the backend secret store.
 
-## Production blockers
+## Security and deployment
 
-Before public deployment: replace SQLite with persistent per-user storage, add request rate limits and audit retention, add deployment secrets and HTTPS, run dependency/security scans, and test with real Supabase users. The current service is a development MVP, not a production-ready trading service.
+The migration creates `agent_runs` and `paper_orders` with RLS enabled, ownership policies, and explicit minimum Data API grants. The backend forwards the caller's JWT to PostgREST; it does not bypass RLS.
+
+Deploy behind HTTPS and configure the environment variables in the backend host's secret manager. Do not embed any backend or model-provider secret in Android. Add rate limiting, observability, and deployment-specific abuse controls before exposing this API publicly.

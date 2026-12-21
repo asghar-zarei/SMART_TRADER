@@ -1,9 +1,16 @@
+from dataclasses import dataclass
 from fastapi import Header, HTTPException
 import httpx
 from .config import settings
 
 
-async def require_user(authorization: str | None = Header(default=None)) -> str:
+@dataclass(frozen=True)
+class AuthContext:
+    user_id: str
+    access_token: str
+
+
+async def require_user(authorization: str | None = Header(default=None)) -> AuthContext:
     """Validate the caller's Supabase access token against Supabase Auth."""
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="A Supabase access token is required")
@@ -31,4 +38,4 @@ async def require_user(authorization: str | None = Header(default=None)) -> str:
         raise HTTPException(status_code=401, detail="Invalid authentication response") from exc
     if not user_id:
         raise HTTPException(status_code=401, detail="Authenticated user ID is missing")
-    return str(user_id)
+    return AuthContext(user_id=str(user_id), access_token=token)
