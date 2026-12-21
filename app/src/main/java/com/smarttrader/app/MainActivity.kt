@@ -123,6 +123,10 @@ class MainActivity : Activity() {
     private lateinit var quoteChangeView: TextView
     private lateinit var quoteOhlcView: TextView
     private lateinit var analysisView: TextView
+    private lateinit var aiAgentView: TextView
+    private lateinit var aiAgentButton: Button
+    private lateinit var aiPaperButton: Button
+    private var aiRunId: String? = null
     private lateinit var scannerView: TextView
     private lateinit var backtestView: TextView
     private lateinit var buyButton: Button
@@ -454,6 +458,21 @@ class MainActivity : Activity() {
         indicatorPanel.addView(analysisView)
         analysisPage.addView(indicatorPanel)
 
+        val aiDeskPanel = card()
+        aiDeskPanel.addView(txt("AI DESK • تحلیل چندعاملی", 16f, Color.WHITE, true))
+        aiDeskPanel.addView(txt("سه عامل مستقل روند، مومنتوم و کندل را بررسی می‌کنند؛ نتیجه فقط پیشنهاد آزمایشی است.", 11f, muted))
+        aiAgentView = txt("برای شروع تحلیل، وارد حساب شوید و داده بازار را دریافت کنید.", 12f, Color.WHITE)
+        aiDeskPanel.addView(aiAgentView)
+        aiAgentButton = actionButton("اجرای تحلیل AI", 0xFF315C87.toInt())
+        aiAgentButton.setOnClickListener { runAiAgentAnalysis() }
+        aiDeskPanel.addView(aiAgentButton)
+        aiPaperButton = actionButton("تأیید سفارش آزمایشی در Supabase", 0xFF087F65.toInt())
+        aiPaperButton.isEnabled = false
+        aiPaperButton.alpha = 0.5f
+        aiPaperButton.setOnClickListener { approveAiPaperOrder() }
+        aiDeskPanel.addView(aiPaperButton)
+        analysisPage.addView(aiDeskPanel)
+
         val scannerPanel = card()
         scannerPanel.addView(txt("اسکنر بازار و قدرت ارزها", 16f, Color.WHITE, true))
         scannerPanel.addView(txt("مقایسه تغییرات تقریبی جفت‌ارزهای اصلی بر اساس کندل‌های یک‌ساعته", 11f, muted))
@@ -614,6 +633,9 @@ class MainActivity : Activity() {
                     1 -> showCredentialsDialog(false)
                     2 -> {
                         authToken = null
+                        aiRunId = null
+                        aiPaperButton.isEnabled = false
+                        aiPaperButton.alpha = 0.5f
                         clearSecureSession()
                         userStatus.text = "وضعیت کاربر: مهمان"
                         status.text = "از حساب خارج شدید."
@@ -804,6 +826,150 @@ class MainActivity : Activity() {
                     buyButton.alpha = 0.55f; sellButton.alpha = 0.55f
                     marketLoadInProgress = false
                 }
+            }
+        }.start()
+    }
+
+    private fun runAiAgentAnalysis() {
+        val token = authToken
+        if (token.isNullOrBlank()) {
+            Toast.makeText(this, "برای استفاده از AI Desk ابتدا وارد حساب شوید.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val bars = marketBars.takeLast(200)
+        if (bars.size < 55) {
+            aiAgentView.text = "حداقل ۵۵ کندل معتبر برای تحلیل لازم است."
+            return
+        }
+        val pair = selectedPair
+        val interval = chartInterval
+        aiAgentButton.isEnabled = false
+        aiPaperButton.isEnabled = false
+        aiPaperButton.alpha = 0.5f
+        aiAgentView.text = "در حال اجرای سه عامل تحلیل و کنترل ریسک..."
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/functions/v1/ai-trader-agents/agent-runs"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val candleArray = JSONArray()
+                bars.forEach { bar ->
+                    candleArray.put(JSONObject()
+                        .put("time", bar.time)
+                        .put("open", bar.open)
+                        .put("high", bar.high)
+                        .put("low", bar.low)
+                        .put("close", bar.close))
+                }
+                val timeframe = when (interval) {
+                    "1" -> "M1"; "5" -> "M5"; "15" -> "M15"; "30" -> "M30"
+                    "60" -> "H1"; "240" -> "H4"; else -> "D1"
+                }
+                val payload = JSONObject()
+                    .put("symbol", pair)
+                    .put("timeframe", timeframe)
+                    .put("account_balance", balance)
+                    .put("risk_percent", 0.5)
+                    .put("candles", candleArray)
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                if (code !in 200..299) throw IllegalStateException("AI API HTTP $code: $body")
+                val result = JSONObject(body)
+                val runId = result.optString("id")
+                val side = result.optString("consensus", "HOLD")
+                val risk = result.optJSONObject("risk") ?: JSONObject()
+                val riskPassed = risk.optBoolean("passed", false)
+                val findings = result.optJSONArray("findings") ?: JSONArray()
+                val findingText = (0 until findings.length()).joinToString("\n") { index ->
+                    val item = findings.optJSONObject(index) ?: JSONObject()
+                    "• ${item.optString("agent")}: ${item.optString("direction")} — ${item.optString("rationale")}"
+                }
+                val digits = if (pair.contains("JPY")) 3 else if (pair.endsWith("USDT")) 2 else 5
+                val entry = result.optDouble("entry", 0.0)
+                val stop = if (result.isNull("stop_loss")) "—" else String.format(java.util.Locale.US, "%.${digits}f", result.optDouble("stop_loss"))
+                val target = if (result.isNull("take_profit")) "—" else String.format(java.util.Locale.US, "%.${digits}f", result.optDouble("take_profit"))
+                val message = "نتیجه: $side  •  اطمینان: ${String.format(java.util.Locale.US, "%.0f", result.optDouble("confidence") * 100)}%\n" +
+                    "ورود: ${String.format(java.util.Locale.US, "%.${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
+                    "ریسک تخمینی: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
+                    "$findingText\n${result.optString("explanation")}\nحالت: ${result.optString("mode")} • فقط آزمایشی"
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    aiRunId = runId.takeIf { it.isNotBlank() }
+                    aiAgentView.text = message
+                    aiAgentButton.isEnabled = true
+                    aiPaperButton.isEnabled = riskPassed && side != "HOLD" && aiRunId != null
+                    aiPaperButton.alpha = if (aiPaperButton.isEnabled) 1f else 0.5f
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    aiAgentView.text = "تحلیل AI ناموفق بود: ${e.message ?: "خطای شبکه"}"
+                    aiAgentButton.isEnabled = true
+                    aiPaperButton.isEnabled = false
+                    aiPaperButton.alpha = 0.5f
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun approveAiPaperOrder() {
+        val token = authToken
+        val runId = aiRunId
+        if (token.isNullOrBlank() || runId.isNullOrBlank()) {
+            Toast.makeText(this, "ابتدا تحلیل معتبر اجرا کنید.", Toast.LENGTH_LONG).show()
+            return
+        }
+        aiPaperButton.isEnabled = false
+        aiAgentView.text = aiAgentView.text.toString() + "\nدر حال ثبت سفارش آزمایشی..."
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') +
+                    "/functions/v1/ai-trader-agents/agent-runs/$runId/paper-order"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                connection.outputStream.use { }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                if (code !in 200..299) throw IllegalStateException("Paper order HTTP $code: $body")
+                val order = JSONObject(body)
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    aiAgentView.text = aiAgentView.text.toString() +
+                        "\nسفارش آزمایشی در Supabase ثبت شد: ${order.optString("side")} ${order.optString("symbol")} • حجم ${order.optDouble("quantity")}"
+                    aiRunId = null
+                    aiPaperButton.isEnabled = false
+                    aiPaperButton.alpha = 0.5f
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    aiAgentView.text = aiAgentView.text.toString() + "\nثبت سفارش ناموفق: ${e.message ?: "خطای شبکه"}"
+                    aiPaperButton.isEnabled = true
+                    aiPaperButton.alpha = 1f
+                }
+            } finally {
+                connection?.disconnect()
             }
         }.start()
     }
