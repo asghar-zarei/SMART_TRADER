@@ -1088,7 +1088,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateStrategyLabel() {
-        strategyView.text = "${selectedStrategy.name} • EMA ${selectedStrategy.emaPeriod} • ATR ${selectedStrategy.atrPeriod} • SL ${selectedStrategy.stopAtrMultiplier}×ATR • RR 1:${selectedStrategy.rewardRisk} • Spread ${selectedStrategy.assumedSpreadPips} pip"
+        strategyView.text = "${selectedStrategy.name} • EMA ${selectedStrategy.emaPeriod} • ATR ${selectedStrategy.atrPeriod} • SL ${selectedStrategy.stopAtrMultiplier}×ATR • RR 1:${selectedStrategy.rewardRisk} • هزینه: اسپرد ${selectedStrategy.assumedSpreadPips} + لغزش ${selectedStrategy.assumedSlippagePips} + کمیسیون ${selectedStrategy.assumedCommissionPips} پیپ"
     }
 
     private fun showStrategyPicker() {
@@ -1124,10 +1124,11 @@ class MainActivity : Activity() {
                     "نرخ برد: ${String.format(java.util.Locale.US, "%.1f", result.winRate)}%\n" +
                     "خالص نتیجه: ${String.format(java.util.Locale.US, "%+.1f", result.netPips)} پیپ\n" +
                     "Profit Factor: $pf\n" +
+                    "هزینه کل برآوردی: ${String.format(java.util.Locale.US, "%.1f", result.totalSpreadCostPips + result.totalSlippageCostPips + result.totalCommissionCostPips)} پیپ (اسپرد ${String.format(java.util.Locale.US, "%.1f", result.totalSpreadCostPips)}، لغزش ${String.format(java.util.Locale.US, "%.1f", result.totalSlippageCostPips)}، کمیسیون ${String.format(java.util.Locale.US, "%.1f", result.totalCommissionCostPips)})\n" +
                     "بیشترین افت سرمایه: ${String.format(java.util.Locale.US, "%.1f", result.maxDrawdownPips)} پیپ\n" +
                     "میانگین R: ${String.format(java.util.Locale.US, "%+.2f", result.averageRPips)}\n" +
                     "۵ معامله آخر:\n$recent\n" +
-                    "تنظیمات: EMA ${config.emaPeriod}، ATR ${config.atrPeriod}، حدضرر ${config.stopAtrMultiplier}×ATR، نسبت سود به زیان 1:${config.rewardRisk}، اسپرد رفت‌وبرگشت ${config.assumedSpreadPips} پیپ. ورود در بازشدن کندل بعدی؛ در برخورد هم‌زمان SL اولویت دارد. کمیسیون، لغزش و گپ لحاظ نشده‌اند."
+                    "تنظیمات: EMA ${config.emaPeriod}، ATR ${config.atrPeriod}، حدضرر ${config.stopAtrMultiplier}×ATR، نسبت سود به زیان 1:${config.rewardRisk}؛ هزینه‌های رفت‌وبرگشت فرضی: اسپرد ${config.assumedSpreadPips}، لغزش ${config.assumedSlippagePips} و کمیسیون معادل ${config.assumedCommissionPips} پیپ. ورود در بازشدن کندل بعدی؛ در برخورد هم‌زمان SL اولویت دارد. گپ و لغزش وابسته به نوسان/ساعت بازار مدل نشده‌اند؛ هزینه‌ها تخمینی‌اند و باید با بروکر جایگزین شوند."
                 runOnUiThread {
                     if (!isFinishing && pair == selectedPair) backtestView.text = report
                 }
