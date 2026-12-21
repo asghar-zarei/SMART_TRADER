@@ -476,7 +476,7 @@ class MainActivity : Activity() {
         val riskButton = actionButton("ماشین‌حساب مدیریت ریسک", 0xFF246A9B.toInt())
         account.addView(riskButton)
         riskButton.setOnClickListener { showRiskCalculator() }
-        tradePage.addView(account)
+        accountPage.addView(account)
 
         val indicatorPanel = card()
         indicatorPanel.addView(txt("شاخص‌های تکنیکال", 16f, Color.WHITE, true))
@@ -553,8 +553,6 @@ class MainActivity : Activity() {
         accountPanel.addView(txt("وضعیت ورود و مشخصات حساب کاربری", 11f, muted))
         userStatus = txt(if (authToken.isNullOrBlank()) "وضعیت کاربر: مهمان / ورود انجام نشده" else "وضعیت کاربر: نشست ذخیره‌شده؛ اعتبارسنجی سرور لازم است", 12f, 0xFFFFC46B.toInt(), true)
         accountPanel.addView(userStatus)
-        accountPanel.addView(txt("موجودی حساب آزمایشی", 13f, Color.WHITE, true))
-        accountPanel.addView(txt("10,000 USD  •  DEMO", 20f, accent, true))
         val authButton = actionButton("ثبت‌نام / ورود / خروج", 0xFF246A9B.toInt())
         accountPanel.addView(authButton)
         authButton.setOnClickListener { showAuthDialog() }
