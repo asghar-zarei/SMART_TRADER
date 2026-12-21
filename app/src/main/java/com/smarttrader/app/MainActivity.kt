@@ -586,8 +586,8 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
         val navItems = listOf("حساب‌ها", "بازارها", "تحلیل هوش مصنوعی", "بیشتر")
-        // Accounts opens the real account/broker page; Markets opens the watchlist.
-        val navPageIndexes = listOf(6, 0, 2, -1)
+        // Accounts opens the account profile (page 7); broker connections remain in More (page 6).
+        val navPageIndexes = listOf(7, 0, 2, -1)
         val navViews = mutableListOf<TextView>()
         fun showPage(target: Int, selectedNav: Int) {
             pageScrolls.forEachIndexed { pageIndex, pageView ->
