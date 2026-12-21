@@ -237,6 +237,30 @@ class MainActivity : Activity() {
                 content.addView(this, FrameLayout.LayoutParams(-1, -1))
             }
         }
+        val navViews = mutableListOf<TextView>()
+        fun showPage(target: Int, selectedNav: Int) {
+            if (target !in pageScrolls.indices) return
+            pageScrolls.forEachIndexed { pageIndex, pageView ->
+                pageView.visibility = if (pageIndex == target) View.VISIBLE else View.GONE
+            }
+            navViews.forEachIndexed { navIndex, navView ->
+                navView.setTextColor(if (navIndex == selectedNav) accent else muted)
+                navView.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (navIndex == selectedNav) 0xFF173B46.toInt() else Color.TRANSPARENT)
+                    cornerRadius = dp(9).toFloat()
+                }
+            }
+            pageScrolls[target].scrollTo(0, 0)
+        }
+        fun openPage(target: Int) {
+            val selected = when (target) {
+                7 -> 0
+                0 -> 1
+                2 -> 2
+                else -> 3
+            }
+            showPage(target, selected)
+        }
         val welcomeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(18), dp(16), dp(18))
@@ -273,8 +297,7 @@ class MainActivity : Activity() {
                         pairTitle.text = symbol
                         loadTradingViewChart(chartWebView, chartInterval, symbol)
                         loadMarketData()
-                        pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
-                        pageScrolls[1].scrollTo(0, 0)
+                        openPage(1)
                     }
                 }
                 row.addView(quoteButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
@@ -296,12 +319,10 @@ class MainActivity : Activity() {
         homePage.addView(marketOverview)
 
         homeChartButton.setOnClickListener {
-            pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
-            pageScrolls[1].scrollTo(0, 0)
+            openPage(1)
         }
         homeAnalysisButton.setOnClickListener {
-            pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 2) View.VISIBLE else View.GONE }
-            pageScrolls[2].scrollTo(0, 0)
+            openPage(2)
         }
 
         val marketCard = card()
@@ -527,21 +548,25 @@ class MainActivity : Activity() {
         sell.setOnClickListener { openManualTrade("SELL") }
         tradePage.addView(tradePanel)
 
-        val platformPanel = card()
-        platformPanel.addView(txt("حساب کاربری و اتصال بروکرها", 16f, Color.WHITE, true))
-        platformPanel.addView(txt("ساختار چندکاربره آماده‌سازی شده؛ اتصال حساب‌ها پس از راه‌اندازی API امن سرور فعال می‌شود.", 11f, muted))
+        val accountPanel = card()
+        accountPanel.addView(txt("حساب AI TRADER", 16f, Color.WHITE, true))
+        accountPanel.addView(txt("وضعیت ورود و مشخصات حساب کاربری", 11f, muted))
         userStatus = txt(if (authToken.isNullOrBlank()) "وضعیت کاربر: مهمان / ورود انجام نشده" else "وضعیت کاربر: نشست ذخیره‌شده؛ اعتبارسنجی سرور لازم است", 12f, 0xFFFFC46B.toInt(), true)
-        platformPanel.addView(userStatus)
-        platformPanel.addView(txt("حساب‌های معاملاتی", 13f, Color.WHITE, true))
+        accountPanel.addView(userStatus)
+        accountPanel.addView(txt("موجودی حساب آزمایشی", 13f, Color.WHITE, true))
+        accountPanel.addView(txt("10,000 USD  •  DEMO", 20f, accent, true))
+        val authButton = actionButton("ثبت‌نام / ورود / خروج", 0xFF246A9B.toInt())
+        accountPanel.addView(authButton)
+        authButton.setOnClickListener { showAuthDialog() }
+        accountPage.addView(accountPanel)
+
+        val platformPanel = card()
+        platformPanel.addView(txt("اتصال حساب‌های معاملاتی", 16f, Color.WHITE, true))
+        platformPanel.addView(txt("اتصال بروکر فقط پس از پیاده‌سازی و آزمایش API رسمی فعال می‌شود.", 11f, muted))
         platformPanel.addView(txt("MT4  •  هنوز حسابی متصل نشده", 12f, muted))
         platformPanel.addView(txt("MT5  •  هنوز حسابی متصل نشده", 12f, muted))
-        val platformActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val authButton = actionButton("ثبت‌نام / ورود", 0xFF246A9B.toInt())
         val brokerButton = actionButton("افزودن بروکر", 0xFF176B61.toInt())
-        platformActions.addView(authButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
-        platformActions.addView(brokerButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
-        platformPanel.addView(platformActions)
-        authButton.setOnClickListener { showAuthDialog() }
+        platformPanel.addView(brokerButton)
         brokerButton.setOnClickListener {
             val options = arrayOf("حساب آزمایشی MT4", "حساب آزمایشی MT5", "اتصال API رسمی بروکر", "حساب فقط‌خواندنی")
             android.app.AlertDialog.Builder(this)
@@ -561,7 +586,7 @@ class MainActivity : Activity() {
 
         val openChartsPreview = actionButton("پیش‌نمایش OpenCharts ↗", 0xFF315C87.toInt())
         openChartsPreview.setOnClickListener { startActivity(Intent(this, OpenChartsPreviewActivity::class.java)) }
-        accountPage.addView(openChartsPreview)
+        chartPage.addView(openChartsPreview)
 
         status = txt("قیمت مستقل از Yahoo Finance دریافت می‌شود؛ سفارش‌ها فقط در حساب مجازی ثبت می‌شوند.", 11f, accent)
         chartPage.addView(status)
@@ -585,23 +610,8 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("حساب‌ها", "بازارها", "تحلیل هوش مصنوعی", "بیشتر")
-        // Accounts opens the account profile (page 7); broker connections remain in More (page 6).
+        val navItems = listOf("حساب", "بازار", "هوش مصنوعی", "بیشتر")
         val navPageIndexes = listOf(7, 0, 2, -1)
-        val navViews = mutableListOf<TextView>()
-        fun showPage(target: Int, selectedNav: Int) {
-            pageScrolls.forEachIndexed { pageIndex, pageView ->
-                pageView.visibility = if (pageIndex == target) View.VISIBLE else View.GONE
-            }
-            navViews.forEachIndexed { navIndex, navView ->
-                navView.setTextColor(if (navIndex == selectedNav) accent else muted)
-                navView.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (navIndex == selectedNav) 0xFF173B46.toInt() else Color.TRANSPARENT)
-                    cornerRadius = dp(9).toFloat()
-                }
-            }
-            pageScrolls[target].scrollTo(0, 0)
-        }
         navItems.forEachIndexed { index, title ->
             val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
@@ -612,8 +622,8 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener {
                     if (index == 3) {
-                        val moreItems = arrayOf("خانه", "سیگنال‌ها", "معاملات", "بک‌تست", "اتصالات بروکر")
-                        val targets = intArrayOf(0, 3, 4, 5, 6)
+                        val moreItems = arrayOf("خانه", "نمودار", "سیگنال‌ها", "معاملات", "بک‌تست", "اتصالات بروکر")
+                        val targets = intArrayOf(0, 1, 3, 4, 5, 6)
                         android.app.AlertDialog.Builder(this@MainActivity)
                             .setTitle("بخش‌های بیشتر")
                             .setItems(moreItems) { _, choice -> showPage(targets[choice], 3) }
