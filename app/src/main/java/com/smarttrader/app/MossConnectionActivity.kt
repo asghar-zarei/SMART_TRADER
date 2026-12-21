@@ -303,12 +303,16 @@ class MossConnectionActivity : Activity() {
         prefs.edit().putString(name, Base64.getEncoder().encodeToString(cipher.iv + encrypted)).apply()
     }
 
-    private fun readSecret(name: String): String? = try {
-        val packed = Base64.getDecoder().decode(prefs.getString(name, null) ?: return null)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, sessionKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
-        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
-    } catch (_: Exception) { null }
+    private fun readSecret(name: String): String? {
+        return try {
+            val raw = prefs.getString(name, null) ?: return null
+            val packed = Base64.getDecoder().decode(raw)
+            if (packed.size <= 12) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, sessionKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
 
     private fun randomHex(bytes: Int): String {
         val data = ByteArray(bytes)
