@@ -208,13 +208,9 @@ class MainActivity : Activity() {
         header.addView(txt("●  DEMO", 12f, accent, true))
         root.addView(header)
 
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(12))
-        }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Each destination owns its own scroll container. Header and bottom navigation stay fixed.
+        val content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         fun page(title: String, subtitle: String): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -231,8 +227,15 @@ class MainActivity : Activity() {
         val connectionsPage = page("اتصالات", "حساب کاربری و اتصال بروکرها")
         val accountPage = page("حساب کاربری", "پروفایل و تنظیمات حساب")
         val pages = listOf(homePage, chartPage, aiPage, signalsPage, tradePage, backtestPage, connectionsPage, accountPage)
-        pages.forEachIndexed { index, pageView ->
-            pageView.visibility = if (index == 0) View.VISIBLE else View.GONE
+        val pageScrolls = pages.mapIndexed { index, pageView ->
+            ScrollView(this).apply {
+                isFillViewport = true
+                visibility = if (index == 0) View.VISIBLE else View.GONE
+                clipToPadding = false
+                setPadding(0, 0, 0, dp(12))
+                addView(pageView, ScrollView.LayoutParams(-1, -2))
+                content.addView(this, FrameLayout.LayoutParams(-1, -1))
+            }
         }
         val welcomeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -270,8 +273,8 @@ class MainActivity : Activity() {
                         pairTitle.text = symbol
                         loadTradingViewChart(chartWebView, chartInterval, symbol)
                         loadMarketData()
-                        pages.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
-                        scroll.scrollTo(0, 0)
+                        pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
+                        pageScrolls[1].scrollTo(0, 0)
                     }
                 }
                 row.addView(quoteButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
@@ -293,12 +296,12 @@ class MainActivity : Activity() {
         homePage.addView(marketOverview)
 
         homeChartButton.setOnClickListener {
-            pages.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
-            scroll.scrollTo(0, 0)
+            pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 1) View.VISIBLE else View.GONE }
+            pageScrolls[1].scrollTo(0, 0)
         }
         homeAnalysisButton.setOnClickListener {
-            pages.forEachIndexed { i, p -> p.visibility = if (i == 2) View.VISIBLE else View.GONE }
-            scroll.scrollTo(0, 0)
+            pageScrolls.forEachIndexed { i, p -> p.visibility = if (i == 2) View.VISIBLE else View.GONE }
+            pageScrolls[2].scrollTo(0, 0)
         }
 
         val marketCard = card()
@@ -576,15 +579,6 @@ class MainActivity : Activity() {
         }
         tradePage.addView(historyPanel)
 
-        content.addView(homePage)
-        content.addView(chartPage)
-        content.addView(aiPage)
-        content.addView(signalsPage)
-        content.addView(tradePage)
-        content.addView(backtestPage)
-        content.addView(connectionsPage)
-        content.addView(accountPage)
-
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -595,7 +589,7 @@ class MainActivity : Activity() {
         val navPageIndexes = listOf(0, 1, 2, 4, -1)
         val navViews = mutableListOf<TextView>()
         fun showPage(target: Int, selectedNav: Int) {
-            pages.forEachIndexed { pageIndex, pageView ->
+            pageScrolls.forEachIndexed { pageIndex, pageView ->
                 pageView.visibility = if (pageIndex == target) View.VISIBLE else View.GONE
             }
             navViews.forEachIndexed { navIndex, navView ->
@@ -605,7 +599,7 @@ class MainActivity : Activity() {
                     cornerRadius = dp(9).toFloat()
                 }
             }
-            scroll.scrollTo(0, 0)
+            pageScrolls[target].scrollTo(0, 0)
         }
         navItems.forEachIndexed { index, title ->
             val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
