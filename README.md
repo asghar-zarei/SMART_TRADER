@@ -20,3 +20,7 @@ The Android project uses Kotlin and Gradle. GitHub Actions builds the debug APK.
 
 ## Branding
 Product name: **AI TRADER**.
+
+## Migration
+
+The agent-native product direction, backend architecture, migration phases, and acceptance criteria are documented in [AI TRADER Migration Blueprint](docs/AI_TRADER_MIGRATION.md).
