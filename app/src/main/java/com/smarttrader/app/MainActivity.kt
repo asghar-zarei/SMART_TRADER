@@ -192,20 +192,32 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(66)
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(txt("AI TRADER", 19f, Color.WHITE, true))
-        brand.addView(txt("AI-POWERED MARKET WORKSPACE  •  DEMO", 10f, muted, true))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(txt("AI TRADER", 20f, Color.WHITE, true))
+        brand.addView(txt("AI MARKET WORKSPACE", 9f, muted, true))
         val brandLogo = ImageView(this).apply {
             setImageResource(R.drawable.ai_trader_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "AI TRADER"
         }
-        header.addView(brandLogo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(10) })
+        val demoTag = txt("●  DEMO", 11f, accent, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF123A3B.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        header.addView(brandLogo, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(txt("●  DEMO", 12f, accent, true))
+        header.addView(demoTag)
         root.addView(header)
 
         // Each destination owns its own scroll container. Header and bottom navigation stay fixed.
@@ -602,10 +614,16 @@ class MainActivity : Activity() {
         }
         tradePage.addView(historyPanel)
 
+        val bottomWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0D1B2B.toInt())
+        }
+        bottomWrap.addView(View(this).apply { setBackgroundColor(0xFF203449.toInt()) },
+            LinearLayout.LayoutParams(-1, dp(1)))
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(3), dp(5), dp(3), dp(5))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
         val navItems = listOf("حساب", "بازار", "هوش مصنوعی", "بیشتر")
@@ -613,10 +631,10 @@ class MainActivity : Activity() {
         navItems.forEachIndexed { index, title ->
             val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(6), dp(2), dp(6))
+                setPadding(dp(3), dp(9), dp(3), dp(9))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (index == 0) 0xFF173B46.toInt() else Color.TRANSPARENT)
-                    cornerRadius = dp(9).toFloat()
+                    cornerRadius = dp(12).toFloat()
                 }
                 setOnClickListener {
                     if (index == 3) {
@@ -634,18 +652,17 @@ class MainActivity : Activity() {
             navViews.add(item)
             bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
-        root.addView(bottom)
-        // Keep the app content clear of Android's status and navigation bars.
-        window.statusBarColor = bg
+        bottomWrap.addView(bottom)
+        root.addView(bottomWrap)
+        // Reserve system-bar space so Android icons never overlap the app header or navigation.
+        window.statusBarColor = 0xFF0D1B2B.toInt()
         window.navigationBarColor = 0xFF0D1B2B.toInt()
+        root.fitsSystemWindows = true
         setContentView(root)
         root.setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(
-                view.paddingLeft,
-                insets.systemWindowInsetTop,
-                view.paddingRight,
-                insets.systemWindowInsetBottom
-            )
+            val topInset = insets.systemWindowInsetTop
+            val bottomInset = insets.systemWindowInsetBottom
+            view.setPadding(view.paddingLeft, topInset, view.paddingRight, bottomInset)
             insets
         }
         root.requestApplyInsets()
