@@ -585,8 +585,9 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("حساب‌ها", "بازارها", "تحلیل هوش مصنوعی", "...")
-        val navPageIndexes = listOf(7, 1, 2, -1)
+        val navItems = listOf("حساب‌ها", "بازارها", "تحلیل هوش مصنوعی", "بیشتر")
+        // Accounts opens the real account/broker page; Markets opens the watchlist.
+        val navPageIndexes = listOf(6, 0, 2, -1)
         val navViews = mutableListOf<TextView>()
         fun showPage(target: Int, selectedNav: Int) {
             pageScrolls.forEachIndexed { pageIndex, pageView ->
@@ -602,7 +603,7 @@ class MainActivity : Activity() {
             pageScrolls[target].scrollTo(0, 0)
         }
         navItems.forEachIndexed { index, title ->
-            val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
+            val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(2), dp(6), dp(2), dp(6))
                 background = android.graphics.drawable.GradientDrawable().apply {
