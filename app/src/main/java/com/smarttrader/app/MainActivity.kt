@@ -585,8 +585,8 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("خانه", "بازار", "AI Desk", "معاملات", "بیشتر")
-        val navPageIndexes = listOf(0, 1, 2, 4, -1)
+        val navItems = listOf("حساب‌ها", "بازارها", "تحلیل هوش مصنوعی", "...")
+        val navPageIndexes = listOf(7, 1, 2, -1)
         val navViews = mutableListOf<TextView>()
         fun showPage(target: Int, selectedNav: Int) {
             pageScrolls.forEachIndexed { pageIndex, pageView ->
@@ -610,12 +610,12 @@ class MainActivity : Activity() {
                     cornerRadius = dp(9).toFloat()
                 }
                 setOnClickListener {
-                    if (index == 4) {
-                        val moreItems = arrayOf("سیگنال‌ها", "بک‌تست", "اتصالات بروکر", "حساب کاربری")
-                        val targets = intArrayOf(3, 5, 6, 7)
+                    if (index == 3) {
+                        val moreItems = arrayOf("خانه", "سیگنال‌ها", "معاملات", "بک‌تست", "اتصالات بروکر")
+                        val targets = intArrayOf(0, 3, 4, 5, 6)
                         android.app.AlertDialog.Builder(this@MainActivity)
                             .setTitle("بخش‌های بیشتر")
-                            .setItems(moreItems) { _, choice -> showPage(targets[choice], 4) }
+                            .setItems(moreItems) { _, choice -> showPage(targets[choice], 3) }
                             .show()
                     } else {
                         showPage(navPageIndexes[index], index)
