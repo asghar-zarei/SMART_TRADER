@@ -572,25 +572,13 @@ class MainActivity : Activity() {
 
         val platformPanel = card()
         platformPanel.addView(txt("اتصال حساب‌های معاملاتی", 16f, Color.WHITE, true))
-        platformPanel.addView(txt("اتصال بروکر فقط پس از پیاده‌سازی و آزمایش API رسمی فعال می‌شود.", 11f, muted))
-        platformPanel.addView(txt("MT4  •  هنوز حسابی متصل نشده", 12f, muted))
-        platformPanel.addView(txt("MT5  •  هنوز حسابی متصل نشده", 12f, muted))
-        val brokerButton = actionButton("افزودن بروکر", 0xFF176B61.toInt())
+        platformPanel.addView(txt("اتصال آزمایشی Moss برای ساخت ربات و مشاهده حساب، قیمت و موقعیت‌ها.", 11f, muted))
+        platformPanel.addView(txt("MOSS  •  اتصال امن با Pair Code", 12f, 0xFF19C99A.toInt(), true))
+        platformPanel.addView(txt("MT4 / MT5  •  هنوز متصل نیستند", 12f, muted))
+        val brokerButton = actionButton("اتصال به Moss", 0xFF176B61.toInt())
         platformPanel.addView(brokerButton)
         brokerButton.setOnClickListener {
-            val options = arrayOf("حساب آزمایشی MT4", "حساب آزمایشی MT5", "اتصال API رسمی بروکر", "حساب فقط‌خواندنی")
-            android.app.AlertDialog.Builder(this)
-                .setTitle("افزودن حساب بروکر")
-                .setItems(options) { _, which ->
-                    val choice = options[which]
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("اتصال هنوز فعال نیست")
-                        .setMessage("$choice انتخاب شد. AI TRADER به بروکر خاصی وابسته نیست. اتصال واقعی فقط پس از پیاده‌سازی و آزمایش API رسمی یا درگاه مجاز همان بروکر فعال می‌شود. رمز عبور معاملاتی را داخل این نسخه وارد نکنید.")
-                        .setPositiveButton("باشه", null)
-                        .show()
-                }
-                .setNegativeButton("لغو", null)
-                .show()
+            startActivity(Intent(this, MossConnectionActivity::class.java))
         }
         connectionsPage.addView(platformPanel)
 
