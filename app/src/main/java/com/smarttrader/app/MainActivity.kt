@@ -224,10 +224,13 @@ class MainActivity : Activity() {
         }
         val homePage = page("بازار", "واچ‌لیست و وضعیت حساب آزمایشی")
         val chartPage = page("نمودار", "قیمت بازار و ابزارهای تحلیل")
-        val analysisPage = page("تحلیل بازار", "اندیکاتورها، اسکنر و ارزیابی استراتژی")
-        val tradePage = page("معامله", "مدیریت سفارش‌ها و ریسک در حساب آزمایشی")
-        val accountPage = page("حساب", "پروفایل، اتصال‌ها و سوابق")
-        val pages = listOf(homePage, chartPage, analysisPage, tradePage, accountPage)
+        val aiPage = page("AI Desk", "تحلیل چندعاملی و تصمیم‌یار هوشمند")
+        val signalsPage = page("سیگنال‌ها", "اسکن بازار و فرصت‌های معاملاتی")
+        val tradePage = page("معاملات", "مدیریت سفارش‌ها و ریسک در حساب آزمایشی")
+        val backtestPage = page("بک‌تست", "ارزیابی تاریخی استراتژی‌ها")
+        val connectionsPage = page("اتصالات", "حساب کاربری و اتصال بروکرها")
+        val accountPage = page("حساب کاربری", "پروفایل و تنظیمات حساب")
+        val pages = listOf(homePage, chartPage, aiPage, signalsPage, tradePage, backtestPage, connectionsPage, accountPage)
         pages.forEachIndexed { index, pageView ->
             pageView.visibility = if (index == 0) View.VISIBLE else View.GONE
         }
@@ -456,7 +459,7 @@ class MainActivity : Activity() {
         indicatorPanel.addView(txt("خلاصه روند و مومنتوم نماد انتخاب‌شده", 11f, muted))
         analysisView = txt("EMA50  •  RSI14  •  ATR14\nپس از دریافت داده بازار محاسبه می‌شوند.", 13f, Color.WHITE)
         indicatorPanel.addView(analysisView)
-        analysisPage.addView(indicatorPanel)
+        chartPage.addView(indicatorPanel)
 
         val aiDeskPanel = card()
         aiDeskPanel.addView(txt("AI DESK • تحلیل چندعاملی", 16f, Color.WHITE, true))
@@ -471,7 +474,7 @@ class MainActivity : Activity() {
         aiPaperButton.alpha = 0.5f
         aiPaperButton.setOnClickListener { approveAiPaperOrder() }
         aiDeskPanel.addView(aiPaperButton)
-        analysisPage.addView(aiDeskPanel)
+        aiPage.addView(aiDeskPanel)
 
         val scannerPanel = card()
         scannerPanel.addView(txt("اسکنر بازار و قدرت ارزها", 16f, Color.WHITE, true))
@@ -481,7 +484,7 @@ class MainActivity : Activity() {
         scannerPanel.addView(scanButton)
         scannerView = txt("اسکن بازار هنوز اجرا نشده است.", 12f, muted)
         scannerPanel.addView(scannerView)
-        analysisPage.addView(scannerPanel)
+        signalsPage.addView(scannerPanel)
 
         val backtestPanel = card()
         backtestPanel.addView(txt("آزمایش استراتژی", 16f, Color.WHITE, true))
@@ -497,7 +500,7 @@ class MainActivity : Activity() {
         backtestView = txt("بک‌تست هنوز اجرا نشده است. ابتدا داده بازار را دریافت کنید.", 12f, muted)
         backtestPanel.addView(backtestView)
         updateStrategyLabel()
-        analysisPage.addView(backtestPanel)
+        backtestPage.addView(backtestPanel)
 
         val tradePanel = card()
         tradePanel.addView(txt("پنل معامله سریع", 16f, Color.WHITE, true))
@@ -551,7 +554,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("لغو", null)
                 .show()
         }
-        accountPage.addView(platformPanel)
+        connectionsPage.addView(platformPanel)
 
         val openChartsPreview = actionButton("پیش‌نمایش OpenCharts ↗", 0xFF315C87.toInt())
         openChartsPreview.setOnClickListener { startActivity(Intent(this, OpenChartsPreviewActivity::class.java)) }
@@ -571,12 +574,15 @@ class MainActivity : Activity() {
             prefs.edit().clear().apply(); refresh()
             status.text = "داده‌های آزمایشی پاک شد."
         }
-        accountPage.addView(historyPanel)
+        tradePage.addView(historyPanel)
 
         content.addView(homePage)
         content.addView(chartPage)
-        content.addView(analysisPage)
+        content.addView(aiPage)
+        content.addView(signalsPage)
         content.addView(tradePage)
+        content.addView(backtestPage)
+        content.addView(connectionsPage)
         content.addView(accountPage)
 
         val bottom = LinearLayout(this).apply {
@@ -585,8 +591,22 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("خانه", "نمودار", "تحلیل", "معامله", "حساب")
+        val navItems = listOf("خانه", "بازار", "AI Desk", "معاملات", "بیشتر")
+        val navPageIndexes = listOf(0, 1, 2, 4, -1)
         val navViews = mutableListOf<TextView>()
+        fun showPage(target: Int, selectedNav: Int) {
+            pages.forEachIndexed { pageIndex, pageView ->
+                pageView.visibility = if (pageIndex == target) View.VISIBLE else View.GONE
+            }
+            navViews.forEachIndexed { navIndex, navView ->
+                navView.setTextColor(if (navIndex == selectedNav) accent else muted)
+                navView.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (navIndex == selectedNav) 0xFF173B46.toInt() else Color.TRANSPARENT)
+                    cornerRadius = dp(9).toFloat()
+                }
+            }
+            scroll.scrollTo(0, 0)
+        }
         navItems.forEachIndexed { index, title ->
             val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
@@ -596,17 +616,16 @@ class MainActivity : Activity() {
                     cornerRadius = dp(9).toFloat()
                 }
                 setOnClickListener {
-                    pages.forEachIndexed { pageIndex, pageView ->
-                        pageView.visibility = if (pageIndex == index) View.VISIBLE else View.GONE
+                    if (index == 4) {
+                        val moreItems = arrayOf("سیگنال‌ها", "بک‌تست", "اتصالات بروکر", "حساب کاربری")
+                        val targets = intArrayOf(3, 5, 6, 7)
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("بخش‌های بیشتر")
+                            .setItems(moreItems) { _, choice -> showPage(targets[choice], 4) }
+                            .show()
+                    } else {
+                        showPage(navPageIndexes[index], index)
                     }
-                    navViews.forEachIndexed { navIndex, navView ->
-                        navView.setTextColor(if (navIndex == index) accent else muted)
-                        navView.background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(if (navIndex == index) 0xFF173B46.toInt() else Color.TRANSPARENT)
-                            cornerRadius = dp(9).toFloat()
-                        }
-                    }
-                    scroll.scrollTo(0, 0)
                 }
             }
             navViews.add(item)
