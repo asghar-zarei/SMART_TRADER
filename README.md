@@ -40,3 +40,6 @@ smarttrader://auth-callback
 ```
 
 Set **Site URL** to a real HTTPS fallback URL (not `http://localhost:3000`) if no allowed redirect is supplied. The app passes the custom callback as `redirect_to` during signup and stores returned implicit-flow session tokens in Android Keystore-backed encrypted preferences. If the project uses PKCE code exchange instead, the app currently reports that the code exchange is not implemented.
+
+
+<!-- Android build trigger: email callback deep-link integration -->
