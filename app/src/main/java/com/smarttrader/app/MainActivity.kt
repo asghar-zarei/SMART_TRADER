@@ -819,9 +819,9 @@ class MainActivity : Activity() {
             try {
                 val requestedPair = selectedPair
                 val requestedTimeframe = chartInterval
-                val interval = when (requestedTimeframe) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60" -> "60m"; "240" -> if (requestedPair.endsWith("USDT")) "4h" else "60m"; else -> "1d" }
+                val interval = when (requestedTimeframe) { "1" -> "1m"; "5" -> "5m"; "15" -> "15m"; "30" -> "30m"; "60" -> if (requestedPair.startsWith("HL:")) "1h" else "60m"; "240" -> if (requestedPair.endsWith("USDT") || requestedPair.startsWith("HL:")) "4h" else "60m"; else -> "1d" }
                 val rawBars = MarketDataClient.fetch(requestedPair, interval)
-                val fetched = if (requestedTimeframe == "240" && !requestedPair.endsWith("USDT")) rawBars.chunked(4).filter { it.size == 4 }.map { group ->
+                val fetched = if (requestedTimeframe == "240" && !requestedPair.endsWith("USDT") && !requestedPair.startsWith("HL:")) rawBars.chunked(4).filter { it.size == 4 }.map { group ->
                     MarketBar(group.last().time, group.first().open, group.maxOf { it.high }, group.minOf { it.low }, group.last().close)
                 } else rawBars
                 runOnUiThread {
@@ -846,7 +846,7 @@ class MainActivity : Activity() {
                     while (candles.size > 300) candles.removeAt(0)
                     saveState()
                     updateMarketAnalytics()
-                    marketDataStatus.text = "${if (requestedPair.endsWith("USDT")) "Binance Spot" else "فید عمومی فارکس"} • $selectedPair • ${fetched.size} کندل • آخرین قیمت: ${fmt(fetched.last().close)} • زمان: ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(fetched.last().time * 1000))}"
+                    marketDataStatus.text = "${when { requestedPair.startsWith("HL:") -> "Hyperliquid Perpetual"; requestedPair.endsWith("USDT") -> "Binance Spot"; else -> "فید عمومی فارکس" }} • $selectedPair • ${fetched.size} کندل • آخرین قیمت: ${fmt(fetched.last().close)} • زمان: ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(fetched.last().time * 1000))}"
                     buyButton.isEnabled = candles.size >= 15
                     sellButton.isEnabled = candles.size >= 15
                     buyButton.alpha = if (buyButton.isEnabled) 1f else 0.55f
@@ -1237,25 +1237,39 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+
     private fun showPairPicker() {
-        val pairs = listOf(
+        val basePairs = listOf(
             "EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD",
-            "EURGBP","EURJPY","EURCHF","EURCAD","EURAUD","EURNZD",
-            "GBPJPY","GBPCHF","GBPCAD","GBPAUD","GBPNZD",
-            "AUDJPY","AUDCHF","AUDCAD","AUDNZD","NZDJPY","NZDCHF","NZDCAD",
-            "CADJPY","CADCHF","CHFJPY",
-            "USDSGD","USDHKD","USDCNH","USDTRY","USDMXN","USDZAR","USDSEK",
-            "USDNOK","USDDKK","USDPLN","USDCZK","USDHUF","USDILS","USDKRW",
-            "USDINR","USDBRL","USDRUB","USDTHB",
-            "EURSEK","EURNOK","EURDKK","EURPLN","EURHUF","EURCZK","EURTRY",
-            "EURZAR","EURSGD","EURHKD",
-            "GBPSEK","GBPNOK","GBPDKK","GBPPLN","GBPSGD","GBPZAR",
-            "AUDSGD","AUDHKD","NZDSGD","NZDHKD","CADSGD","CHFSGD",
-            "SGDJPY","HKDJPY","NOKJPY","SEKJPY","TRYJPY","ZARJPY",
-            "BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT"
+            "EURGBP","EURJPY","EURCHF","EURCAD","EURAUD","EURNZD","GBPJPY","GBPCHF",
+            "GBPCAD","GBPAUD","GBPNZD","AUDJPY","AUDCHF","AUDCAD","AUDNZD","NZDJPY",
+            "NZDCHF","NZDCAD","CADJPY","CADCHF","CHFJPY","USDSGD","USDHKD","USDCNH",
+            "USDTRY","USDMXN","USDZAR","USDSEK","USDNOK","USDDKK","USDPLN","USDCZK",
+            "USDHUF","USDILS","USDKRW","USDINR","USDBRL","USDRUB","USDTHB","EURSEK",
+            "EURNOK","EURDKK","EURPLN","EURHUF","EURCZK","EURTRY","EURZAR","EURSGD",
+            "EURHKD","GBPSEK","GBPNOK","GBPDKK","GBPPLN","GBPSGD","GBPZAR","AUDSGD",
+            "AUDHKD","NZDSGD","NZDHKD","CADSGD","CHFSGD","SGDJPY","HKDJPY","NOKJPY",
+            "SEKJPY","TRYJPY","ZARJPY","BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT",
+            "ADAUSDT","DOGEUSDT"
         )
+        val loading = android.app.AlertDialog.Builder(this)
+            .setTitle("دریافت بازارها")
+            .setMessage("در حال دریافت فهرست قراردادهای دائمی فعال Hyperliquid...")
+            .setNegativeButton("لغو", null).create()
+        loading.show()
+        Thread {
+            val hyperliquid = try { MarketDataClient.fetchHyperliquidMarkets() } catch (_: Exception) { emptyList() }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                loading.dismiss()
+                showPairPickerWithPairs((basePairs + hyperliquid).distinct(), hyperliquid.size)
+            }
+        }.start()
+    }
+
+    private fun showPairPickerWithPairs(pairs: List<String>, hyperliquidCount: Int) {
         val search = EditText(this).apply {
-            hint = "جست‌وجوی نماد؛ مثل GBPJPY"
+            hint = "جست‌وجوی نماد؛ مثل HL:BTC یا GBPJPY"
             isSingleLine = true
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
@@ -1268,15 +1282,11 @@ class MainActivity : Activity() {
             addView(list, LinearLayout.LayoutParams(-1, dp(360)))
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("انتخاب نماد فارکس یا رمزارز")
-            .setView(container)
-            .setNegativeButton("بستن", null)
-            .create()
+            .setTitle("انتخاب نماد • $hyperliquidCount قرارداد Hyperliquid")
+            .setView(container).setNegativeButton("بستن", null).create()
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                adapter.filter.filter(s)
-            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { adapter.filter.filter(s) }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         list.setOnItemClickListener { _, _, position, _ ->
@@ -1285,7 +1295,7 @@ class MainActivity : Activity() {
             pairTitle.text = selectedPair
             loadTradingViewChart(chartWebView, chartInterval, selectedPair)
             loadMarketData()
-            status.text = "نماد $selectedPair انتخاب شد؛ نمایش قیمت از TradingView و فید تحلیلی."
+            status.text = "نماد $selectedPair انتخاب شد؛ داده کندلی از منبع بازار دریافت می‌شود."
             dialog.dismiss()
         }
         dialog.show()
