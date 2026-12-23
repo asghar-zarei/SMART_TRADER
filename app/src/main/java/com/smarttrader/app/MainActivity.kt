@@ -141,6 +141,7 @@ class MainActivity : Activity() {
     private var selectedStrategy: StrategyConfig = StrategyConfig.BALANCED
     private lateinit var strategyView: TextView
     private val prefs by lazy { getSharedPreferences("smart_trader", Context.MODE_PRIVATE) }
+    private var openChartPage: (() -> Unit)? = null
 
     data class PaperTrade(val side: String, val entry: Double, val sl: Double, val tp: Double, val lots: Double)
 
@@ -273,6 +274,7 @@ class MainActivity : Activity() {
             }
             showPage(target, selected)
         }
+        openChartPage = { openPage(1) }
         val welcomeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(18), dp(16), dp(18))
@@ -714,13 +716,17 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 dialog.getButton(-1).isEnabled = false
-                performAuth(e, p, register) { ok, message ->
+                performAuth(e, p, register) { ok, message, loggedIn ->
                     runOnUiThread {
                         if (isFinishing) return@runOnUiThread
-                        dialog.dismiss()
+                        if (ok) dialog.dismiss() else dialog.getButton(-1).isEnabled = true
                         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                         status.text = message
-                        if (ok) userStatus.text = "وضعیت کاربر: وارد شده"
+                        userStatus.text = when {
+                            loggedIn -> "وضعیت کاربر: وارد شده و نشست امن ذخیره شد"
+                            ok && register -> "وضعیت کاربر: ثبت‌نام انجام شد؛ تأیید ایمیل در انتظار است"
+                            else -> userStatus.text
+                        }
                     }
                 }
             }
@@ -728,18 +734,21 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun performAuth(email: String, password: String, register: Boolean, done: (Boolean, String) -> Unit) {
+    private fun performAuth(email: String, password: String, register: Boolean, done: (Boolean, String, Boolean) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
                 val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+                require(base.startsWith("https://")) { "آدرس Supabase معتبر نیست." }
+                require(BuildConfig.SUPABASE_ANON_KEY.isNotBlank()) { "کلید عمومی Supabase تنظیم نشده است." }
                 val endpoint = if (register) "$base/auth/v1/signup" else "$base/auth/v1/token?grant_type=password"
                 connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
-                    readTimeout = 15000
+                    readTimeout = 20000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
                     setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
                 }
                 val payload = JSONObject().put("email", email).put("password", password).toString()
@@ -749,22 +758,40 @@ class MainActivity : Activity() {
                 val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
                 val json = JSONObject(body)
                 if (code in 200..299) {
-                    val token = json.optString("access_token")
-                    val refresh = json.optString("refresh_token")
-                    if (token.isNotBlank()) {
+                    val token = json.optString("access_token").takeIf { it.isNotBlank() && it != "null" }
+                    val refresh = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" }
+                    if (token != null) {
                         authToken = token
                         writeSecureValue("access_token", token)
-                        if (refresh.isNotBlank()) writeSecureValue("refresh_token", refresh)
-                        done(true, if (register) "حساب ایجاد شد و ورود انجام شد." else "ورود موفق بود.")
+                        if (refresh != null) writeSecureValue("refresh_token", refresh)
+                        done(true, if (register) "حساب با موفقیت ایجاد شد و وارد شدید." else "ورود موفق بود.", true)
+                    } else if (register) {
+                        val user = json.optJSONObject("user")
+                        val userId = user?.optString("id").orEmpty()
+                        val identities = user?.optJSONArray("identities")
+                        if (userId.isNotBlank() && identities != null && identities.length() == 0) {
+                            done(false, "این ایمیل از قبل ثبت شده است. از گزینه «ورود» استفاده کنید.", false)
+                        } else if (userId.isNotBlank()) {
+                            done(true, "ثبت‌نام انجام شد. لینک تأیید را از ایمیل باز کنید؛ سپس با همین ایمیل وارد شوید.", false)
+                        } else {
+                            done(false, "پاسخ ثبت‌نام از سرور کامل نبود. تنظیمات Auth پروژه Supabase را بررسی کنید.", false)
+                        }
                     } else {
-                        done(true, "درخواست ثبت‌نام پذیرفته شد. اگر تأیید ایمیل فعال باشد، ایمیل را تأیید و سپس وارد شوید.")
+                        done(false, "ورود توکن معتبر برنگرداند؛ ایمیل را تأیید کنید یا دوباره تلاش کنید.", false)
                     }
                 } else {
-                    val detail = json.optString("msg").ifBlank { json.optString("message") }
-                    done(false, detail.ifBlank { "خطای سرویس احراز هویت (HTTP $code)." })
+                    val detail = sequenceOf("msg", "message", "error_description", "error", "hint", "code")
+                        .mapNotNull { key -> json.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                        .firstOrNull()
+                    val friendly = when {
+                        code == 429 -> "تعداد درخواست‌ها زیاد است؛ چند دقیقه بعد دوباره تلاش کنید."
+                        code == 422 -> "اطلاعات ثبت‌نام پذیرفته نشد؛ ایمیل یا سیاست رمز عبور را بررسی کنید."
+                        else -> detail ?: "خطای سرویس احراز هویت (HTTP $code)."
+                    }
+                    done(false, friendly, false)
                 }
             } catch (e: Exception) {
-                done(false, "ارتباط با سرویس حساب کاربری برقرار نشد: ${e.message ?: "خطای شبکه"}")
+                done(false, "ارتباط با سرویس حساب کاربری برقرار نشد: ${e.message ?: "خطای شبکه"}", false)
             } finally {
                 connection?.disconnect()
             }
@@ -1327,7 +1354,8 @@ class MainActivity : Activity() {
             pairTitle.text = selectedPair
             loadTradingViewChart(chartWebView, chartInterval, selectedPair)
             loadMarketData()
-            status.text = "نماد $selectedPair انتخاب شد؛ داده کندلی از منبع بازار دریافت می‌شود."
+            openChartPage?.invoke()
+            status.text = "نماد $selectedPair انتخاب شد؛ نمودار و داده‌های بازار در حال بارگذاری است."
             dialog.dismiss()
         }
         dialog.show()
