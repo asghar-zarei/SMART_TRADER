@@ -286,12 +286,8 @@ class MainActivity : Activity() {
         welcomeCard.addView(txt("AI TRADER", 20f, Color.WHITE, true))
         welcomeCard.addView(txt("فضای کاری یکپارچه برای پایش بازار، تحلیل تکنیکال و معاملات آزمایشی.", 13f, 0xFFB7C7D7.toInt()))
         welcomeCard.addView(txt("حالت فعلی: DEMO  •  اجرای سفارش واقعی غیرفعال", 11f, 0xFF19C99A.toInt(), true))
-        val homeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val homeChartButton = Button(this).apply { text = "باز کردن نمودار"; isAllCaps = false }
         val homeAnalysisButton = Button(this).apply { text = "مرکز تحلیل"; isAllCaps = false }
-        homeActions.addView(homeChartButton, LinearLayout.LayoutParams(0, dp(46), 1f))
-        homeActions.addView(homeAnalysisButton, LinearLayout.LayoutParams(0, dp(46), 1f))
-        welcomeCard.addView(homeActions)
+        welcomeCard.addView(homeAnalysisButton, LinearLayout.LayoutParams(-1, dp(46)))
         homePage.addView(welcomeCard)
 
         val watchlistPanel = card()
@@ -332,9 +328,6 @@ class MainActivity : Activity() {
         marketOverview.addView(txt("وضعیت اتصال بروکر: متصل نیست؛ داده قیمت عمومی است.", 11f, 0xFFFFC46B.toInt()))
         homePage.addView(marketOverview)
 
-        homeChartButton.setOnClickListener {
-            openPage(1)
-        }
         homeAnalysisButton.setOnClickListener {
             openPage(2)
         }
