@@ -950,20 +950,20 @@ class MainActivity : Activity() {
                 val sentiment = agents.optJSONObject("sentiment") ?: JSONObject()
                 val volumeText = if (volume.optString("status") == "ok") String.format(java.util.Locale.US, "%.2fx", volume.optDouble("ratio")) else "ناموجود"
                 val derivativesText = if (derivatives.optString("status") == "ok") {
-                    "Funding: \${String.format(java.util.Locale.US, "%.4f", derivatives.optDouble("funding_pct"))}% | OI: \${String.format(java.util.Locale.US, "%.0f", derivatives.optDouble("open_interest_usd"))} USD | Basis: \${String.format(java.util.Locale.US, "%.4f", derivatives.optDouble("basis_pct"))}%"
+                    "Funding: ${String.format(java.util.Locale.US, "%.4f", derivatives.optDouble("funding_pct"))}% | OI: ${String.format(java.util.Locale.US, "%.0f", derivatives.optDouble("open_interest_usd"))} USD | Basis: ${String.format(java.util.Locale.US, "%.4f", derivatives.optDouble("basis_pct"))}%"
                 } else "مشتقات: ناموجود"
                 val headlines = sentiment.optJSONArray("headlines") ?: JSONArray()
                 val headlineText = (0 until minOf(2, headlines.length())).joinToString("\n") { index ->
                     val item = headlines.optJSONObject(index) ?: JSONObject()
-                    "• \${item.optString("source")}: \${item.optString("title")}"
+                    "• ${item.optString("source")}: ${item.optString("title")}"
                 }
-                val message = "نتیجه: $side  •  هم‌سویی: \${String.format(java.util.Locale.US, "%.0f", composite.optDouble("directional_score", 0.0))}/100\n" +
-                    "پوشش داده: \${composite.optInt("coverage_pct", 0)}%  •  کیفیت داده: \${dataQuality.optString("status", "نامشخص")}\n" +
-                    "ورود: \${String.format(java.util.Locale.US, "%.\${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
-                    "ریسک هدف: \${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
-                    "ریسک برآوردی تا حدضرر: \${String.format(java.util.Locale.US, "%.2f", risk.optDouble("estimated_loss_at_stop"))} USD\n" +
+                val message = "نتیجه: $side  •  هم‌سویی: ${String.format(java.util.Locale.US, "%.0f", composite.optDouble("directional_score", 0.0))}/100\n" +
+                    "پوشش داده: ${composite.optInt("coverage_pct", 0)}%  •  کیفیت داده: ${dataQuality.optString("status", "نامشخص")}\n" +
+                    "ورود: ${String.format(java.util.Locale.US, "%.${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
+                    "ریسک هدف: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
+                    "ریسک برآوردی تا حدضرر: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("estimated_loss_at_stop"))} USD\n" +
                     "تأیید حجم: $volumeText | $derivativesText\n" +
-                    "$findingText\nاخبار مرتبط ۲۴ ساعت اخیر:\n$headlineText\n\${result.optString("explanation")}\n$warningText\nحالت: \${result.optString("mode")} • فقط آزمایشی"
+                    "$findingText\nاخبار مرتبط ۲۴ ساعت اخیر:\n$headlineText\n${result.optString("explanation")}\n$warningText\nحالت: ${result.optString("mode")} • فقط آزمایشی"
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     aiRunId = runId.takeIf { it.isNotBlank() }
