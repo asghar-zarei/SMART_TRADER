@@ -942,12 +942,12 @@ class MainActivity : Activity() {
                 val dataQuality = result.optJSONObject("data_quality") ?: JSONObject()
                 val warnings = dataQuality.optJSONArray("warnings") ?: JSONArray()
                 val warningText = (0 until warnings.length()).joinToString("\n") { "⚠ " + warnings.optString(it) }
-                val message = "نتیجه: $side  •  هم‌سویی: \${String.format(java.util.Locale.US, "%.0f", composite.optDouble("directional_score", 0.0))}/100\n" +
-                    "پوشش داده: \${composite.optInt("coverage_pct", 0)}%  •  کیفیت داده: \${dataQuality.optString("status", "نامشخص")}\n" +
-                    "ورود: \${String.format(java.util.Locale.US, "%.\${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
-                    "ریسک هدف: \${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
-                    "ریسک برآوردی تا حدضرر: \${String.format(java.util.Locale.US, "%.2f", risk.optDouble("estimated_loss_at_stop"))} USD\n" +
-                    "$findingText\n\${result.optString("explanation")}\n$warningText\nحالت: \${result.optString("mode")} • فقط آزمایشی"
+                val message = "نتیجه: $side  •  هم‌سویی: ${String.format(java.util.Locale.US, "%.0f", composite.optDouble("directional_score", 0.0))}/100\n" +
+                    "پوشش داده: ${composite.optInt("coverage_pct", 0)}%  •  کیفیت داده: ${dataQuality.optString("status", "نامشخص")}\n" +
+                    "ورود: ${String.format(java.util.Locale.US, "%.${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
+                    "ریسک هدف: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
+                    "ریسک برآوردی تا حدضرر: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("estimated_loss_at_stop"))} USD\n" +
+                    "$findingText\n${result.optString("explanation")}\n$warningText\nحالت: ${result.optString("mode")} • فقط آزمایشی"
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     aiRunId = runId.takeIf { it.isNotBlank() }
