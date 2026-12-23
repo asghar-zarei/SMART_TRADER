@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class MarketBar(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double)
+data class MarketBar(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double = 0.0)
 
 
 object MarketUniverse {
@@ -51,13 +51,14 @@ object MarketDataClient {
             val highs = quote.getJSONArray("high")
             val lows = quote.getJSONArray("low")
             val closes = quote.getJSONArray("close")
+            val volumes = quote.optJSONArray("volume")
             val bars = ArrayList<MarketBar>()
             for (i in 0 until timestamps.length()) {
                 if (opens.isNull(i) || highs.isNull(i) || lows.isNull(i) || closes.isNull(i)) continue
                 val o = opens.getDouble(i); val h = highs.getDouble(i)
                 val l = lows.getDouble(i); val c = closes.getDouble(i)
                 if (o > 0 && l > 0 && h >= maxOf(o, c) && l <= minOf(o, c) && h >= l) {
-                    bars.add(MarketBar(timestamps.getLong(i), o, h, l, c))
+                    bars.add(MarketBar(timestamps.getLong(i), o, h, l, c, if (volumes != null && !volumes.isNull(i)) volumes.optDouble(i, 0.0) else 0.0))
                 }
             }
             if (bars.size < 55) error("داده کافی دریافت نشد؛ تعداد کندل معتبر: ${bars.size}")
@@ -104,8 +105,9 @@ object MarketDataClient {
             val h = row.optString("h").toDoubleOrNull() ?: continue
             val l = row.optString("l").toDoubleOrNull() ?: continue
             val c = row.optString("c").toDoubleOrNull() ?: continue
+            val volume = row.optString("v").toDoubleOrNull() ?: 0.0
             if (time > 0 && o > 0 && l > 0 && h >= maxOf(o, c) && l <= minOf(o, c) && h >= l)
-                bars.add(MarketBar(time, o, h, l, c))
+                bars.add(MarketBar(time, o, h, l, c, volume))
         }
         val sorted = bars.distinctBy { it.time }.sortedBy { it.time }
         if (sorted.size < 55) error("Hyperliquid $coin returned only ${sorted.size} valid candles")
@@ -161,8 +163,9 @@ object MarketDataClient {
                 val h = row.getString(2).toDoubleOrNull() ?: continue
                 val l = row.getString(3).toDoubleOrNull() ?: continue
                 val c = row.getString(4).toDoubleOrNull() ?: continue
+                val volume = row.optString(5, "0").toDoubleOrNull() ?: 0.0
                 if (o > 0 && l > 0 && h >= maxOf(o, c) && l <= minOf(o, c) && h >= l) {
-                    bars.add(MarketBar(time, o, h, l, c))
+                    bars.add(MarketBar(time, o, h, l, c, volume))
                 }
             }
             if (bars.size < 55) error("Binance داده کافی برنگرداند: ${bars.size} کندل")
