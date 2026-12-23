@@ -15,8 +15,10 @@ android {
         versionName = "1.0.0"
         // Supabase public client configuration; CI properties can override these defaults.
         val configuredSupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)
+            ?.takeIf { it.isNotBlank() }
             ?: "https://dqlkxpizevxynsauipgq.supabase.co"
         val configuredSupabasePublicKey = (project.findProperty("SUPABASE_ANON_KEY") as String?)
+            ?.takeIf { it.isNotBlank() }
             ?: "sb_publishable_Yq-vMOHQwQ-c54dnYB1zVg_agGkgFd_"
         buildConfigField("String", "SUPABASE_URL", "\"$configuredSupabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$configuredSupabasePublicKey\"")
