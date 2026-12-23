@@ -267,10 +267,11 @@ class MainActivity : Activity() {
         }
         fun openPage(target: Int) {
             val selected = when (target) {
-                7 -> 0
-                0 -> 1
-                2 -> 2
-                else -> 3
+                0 -> 0
+                3 -> 1
+                1, 2 -> 2
+                4 -> 3
+                else -> 4
             }
             showPage(target, selected)
         }
@@ -609,31 +610,31 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(5), dp(8), dp(5))
             setBackgroundColor(0xFF0D1B2B.toInt())
         }
-        val navItems = listOf("حساب", "بازار", "هوش مصنوعی", "بیشتر")
-        val navPageIndexes = listOf(7, 0, 2, -1)
+        val navItems = listOf(
+            "▦\nبازار",
+            "↗\nسیگنال‌ها",
+            "⌁\nتحلیل",
+            "◷\nتاریخچه",
+            "⚙\nتنظیمات"
+        )
+        val navPageIndexes = listOf(0, 3, 1, 4, 7)
         navItems.forEachIndexed { index, title ->
-            val item = txt(title, 11f, if (index == 0) accent else muted, true).apply {
+            val item = txt(title, 10f, if (index == 0) accent else muted, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(9), dp(3), dp(9))
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(dp(2), dp(5), dp(2), dp(5))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (index == 0) 0xFF173B46.toInt() else Color.TRANSPARENT)
+                    setColor(if (index == 0) 0xFF123A3B.toInt() else Color.TRANSPARENT)
                     cornerRadius = dp(12).toFloat()
                 }
                 setOnClickListener {
-                    if (index == 3) {
-                        val moreItems = arrayOf("خانه", "نمودار", "سیگنال‌ها", "معاملات", "بک‌تست", "اتصالات بروکر")
-                        val targets = intArrayOf(0, 1, 3, 4, 5, 6)
-                        android.app.AlertDialog.Builder(this@MainActivity)
-                            .setTitle("بخش‌های بیشتر")
-                            .setItems(moreItems) { _, choice -> showPage(targets[choice], 3) }
-                            .show()
-                    } else {
-                        showPage(navPageIndexes[index], index)
-                    }
+                    showPage(navPageIndexes[index], index)
                 }
             }
             navViews.add(item)
-            bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+            bottom.addView(item, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            })
         }
         bottomWrap.addView(bottom)
         root.addView(bottomWrap)
