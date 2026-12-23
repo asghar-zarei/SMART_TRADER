@@ -1015,18 +1015,21 @@ class MainActivity : Activity() {
     }
 
     private fun runMajorPairScanner() {
-        val pairs = MarketUniverse.forexPairs
-        scannerView.text = "در حال اسکن ${pairs.size} جفت‌ارز فارکس؛ دریافت موازی داده‌ها..."
+        scannerView.text = "در حال دریافت فهرست قراردادهای فعال و آماده‌سازی اسکن بازار..."
         Thread {
-            val executor = java.util.concurrent.Executors.newFixedThreadPool(6)
+            val forexPairs = MarketUniverse.forexPairs
+            val hyperliquidPairs = try { MarketDataClient.fetchHyperliquidMarkets() } catch (_: Exception) { emptyList() }
+            val allPairs = (forexPairs + hyperliquidPairs).distinct()
             val changes = java.util.concurrent.ConcurrentHashMap<String, Double>()
             val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
             val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
             try {
-                val jobs = pairs.map { pair ->
+                val jobs = allPairs.map { pair ->
                     executor.submit {
                         try {
-                            val bars = MarketDataClient.fetch(pair, "60m")
+                            val isHyperliquid = pair.startsWith("HL:")
+                            val bars = MarketDataClient.fetch(pair, if (isHyperliquid) "1h" else "60m")
                             if (bars.size < 25) error("داده ناکافی")
                             val first = bars[bars.size - 25].close
                             val last = bars.last().close
@@ -1039,38 +1042,45 @@ class MainActivity : Activity() {
                     }
                 }
                 jobs.forEach { job ->
-                    try { job.get(22, java.util.concurrent.TimeUnit.SECONDS) }
+                    try { job.get(45, java.util.concurrent.TimeUnit.SECONDS) }
                     catch (_: Exception) { job.cancel(true) }
                 }
             } finally {
                 executor.shutdownNow()
             }
+
+            val forexChanges = changes.filterKeys { !it.startsWith("HL:") }
             val strength = mutableMapOf<String, MutableList<Double>>()
-            changes.forEach { (pair, change) ->
-                val base = pair.substring(0, 3)
-                val quote = pair.substring(3, 6)
-                strength.getOrPut(base) { mutableListOf() }.add(change)
-                strength.getOrPut(quote) { mutableListOf() }.add(-change)
+            forexChanges.forEach { (pair, change) ->
+                if (pair.length >= 6) {
+                    val base = pair.substring(0, 3)
+                    val quote = pair.substring(3, 6)
+                    strength.getOrPut(base) { mutableListOf() }.add(change)
+                    strength.getOrPut(quote) { mutableListOf() }.add(-change)
+                }
             }
-            val ranked = strength.mapValues { (_, values) -> values.average() }
+            val rankedStrength = strength.mapValues { (_, values) -> values.average() }
                 .entries.sortedByDescending { it.value }
+            val rankedMarkets = changes.entries.sortedByDescending { kotlin.math.abs(it.value) }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                val pairLines = changes.entries.sortedByDescending { it.value }.joinToString("\n") {
-                    "${it.key}: ${if (it.value >= 0) "+" else ""}${String.format(java.util.Locale.US, "%.2f", it.value)}%"
-                }.ifBlank { "هیچ نمادی از فید عمومی داده معتبر دریافت نکرد." }
-                val strengthLine = ranked.joinToString("  •  ") {
-                    "${it.key} ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
-                }.ifBlank { "قدرت ارزها قابل محاسبه نیست." }
                 watchlistQuotes = latestPrices.mapValues { (pair, price) -> price to (changes[pair] ?: 0.0) }
-                watchlistView.text = pairs.joinToString("\n") { pair ->
-                    val quote = watchlistQuotes[pair]
-                    if (quote == null) "$pair  •  داده در دسترس نیست"
-                    else "$pair   ${fmt(quote.first)}   ${String.format(java.util.Locale.US, "%+.2f", quote.second)}%"
-                }
-                scannerView.text = "تغییر تقریبی ۲۴ ساعت اخیر (از ۲۵ کندل یک‌ساعته):\n" +
-                    "داده معتبر: ${changes.size} از ${pairs.size} نماد\n$pairLines\n\nقدرت نسبی ارزها: $strengthLine" +
-                    if (errors.isNotEmpty()) "\nداده دریافت نشد/مهلت تمام شد: ${errors.distinct().sorted().joinToString()}" else ""
+                watchlistView.text = rankedMarkets.take(60).joinToString("\n") { entry ->
+                    val prefix = if (entry.key.startsWith("HL:")) "HL " else ""
+                    "$prefix${entry.key.removePrefix("HL:")}   ${fmt(latestPrices[entry.key] ?: 0.0)}   ${String.format(java.util.Locale.US, "%+.2f", entry.value)}%"
+                }.ifBlank { "هیچ نمادی داده معتبر دریافت نکرد." }
+                val marketLines = rankedMarkets.take(40).joinToString("\n") {
+                    "${it.key}: ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
+                }.ifBlank { "بازار قابل رتبه‌بندی نیست." }
+                val strengthLine = rankedStrength.joinToString("  •  ") {
+                    "${it.key} ${String.format(java.util.Locale.US, "%+.2f", it.value)}%"
+                }.ifBlank { "قدرت نسبی ارزهای فارکس قابل محاسبه نیست." }
+                scannerView.text = "اسکن پویای بازار • تغییر تقریبی ۲۴ ساعت اخیر بر اساس ۲۵ کندل یک‌ساعته\n" +
+                    "قراردادهای فعال Hyperliquid: ${hyperliquidPairs.size} | جفت‌ارزهای فارکس: ${forexPairs.size}\n" +
+                    "داده معتبر: ${changes.size} از ${allPairs.size} نماد\n\n" +
+                    "برترین تغییرات بازار (حداکثر ۴۰ مورد):\n$marketLines\n\n" +
+                    "قدرت نسبی ارزهای فارکس: $strengthLine" +
+                    if (errors.isNotEmpty()) "\n\nداده دریافت نشد/مهلت تمام شد (${errors.size}): ${errors.take(25).sorted().joinToString()}"+(if(errors.size>25) " ..." else "") else ""
             }
         }.start()
     }
