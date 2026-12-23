@@ -154,6 +154,46 @@ class MainActivity : Activity() {
         buildUi()
         refresh()
         loadMarketData()
+        handleAuthCallback(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthCallback(intent)
+    }
+
+    private fun handleAuthCallback(callbackIntent: Intent?) {
+        val uri = callbackIntent?.data ?: return
+        if (uri.scheme != "smarttrader" || uri.host != "auth-callback") return
+        val fragment = uri.fragment.orEmpty()
+        val params = Uri.parse("https://callback.invalid/?$fragment")
+        val access = params.getQueryParameter("access_token")
+        val refresh = params.getQueryParameter("refresh_token")
+        val error = params.getQueryParameter("error_description")
+            ?: params.getQueryParameter("error")
+        if (!error.isNullOrBlank()) {
+            val message = Uri.decode(error.replace("+", "%2B"))
+            if (::status.isInitialized) status.text = "تأیید ایمیل ناموفق بود: $message"
+            Toast.makeText(this, "تأیید ایمیل ناموفق بود: $message", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (access.isNullOrBlank()) {
+            val code = uri.getQueryParameter("code")
+            val message = if (!code.isNullOrBlank())
+                "لینک تأیید دریافت شد، اما تبادل کد PKCE در این نسخه پشتیبانی نمی‌شود."
+            else "لینک بازگشت دریافت شد اما توکن نشست در آن وجود ندارد."
+            if (::status.isInitialized) status.text = message
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        authToken = access
+        writeSecureValue("access_token", access)
+        if (!refresh.isNullOrBlank()) writeSecureValue("refresh_token", refresh)
+        val message = "ایمیل تأیید شد؛ ورود به حساب با موفقیت انجام شد."
+        if (::status.isInitialized) status.text = message
+        if (::userStatus.isInitialized) userStatus.text = "وضعیت کاربر: ایمیل تأیید و نشست امن ذخیره شد"
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun buildUi() {
@@ -735,7 +775,8 @@ class MainActivity : Activity() {
                 val base = BuildConfig.SUPABASE_URL.trimEnd('/')
                 require(base.startsWith("https://")) { "آدرس Supabase معتبر نیست." }
                 require(BuildConfig.SUPABASE_ANON_KEY.isNotBlank()) { "کلید عمومی Supabase تنظیم نشده است." }
-                val endpoint = if (register) "$base/auth/v1/signup" else "$base/auth/v1/token?grant_type=password"
+                val redirect = Uri.encode("smarttrader://auth-callback")
+                val endpoint = if (register) "$base/auth/v1/signup?redirect_to=$redirect" else "$base/auth/v1/token?grant_type=password"
                 connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
