@@ -112,7 +112,7 @@ function classifyRegime(closes: number[], lastClose: number, ema20: number, ema5
 
 async function fetchJson(url: string, init?: RequestInit): Promise<any> {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error(\`HTTP \${response.status} from \${new URL(url).hostname}\`);
+  if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).hostname}`);
   return await response.json();
 }
 
@@ -156,8 +156,8 @@ async function fetchDerivatives(symbol: string): Promise<Record<string, any>> {
       if (!match) throw new Error("No supported perpetual derivatives market for this symbol");
       const pair = symbol;
       const [premium, oi] = await Promise.all([
-        fetchJson(\`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=\${pair}\`),
-        fetchJson(\`https://fapi.binance.com/fapi/v1/openInterest?symbol=\${pair}\`),
+        fetchJson(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${pair}`),
+        fetchJson(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${pair}`),
       ]);
       funding = numberOrNull(premium.lastFundingRate);
       markPrice = numberOrNull(premium.markPrice);
@@ -180,7 +180,7 @@ async function fetchDerivatives(symbol: string): Promise<Record<string, any>> {
       mark_price: markPrice, basis_pct: basisPct,
       score: Math.round(score),
       direction: score >= 60 ? "BUY" : (score <= 40 ? "SELL" : "HOLD"),
-      rationale: \`Funding=\${funding}; mark/index basis=\${basisPct === null ? "unavailable" : basisPct.toFixed(5) + "%"}; open interest=\${openInterest}.\`,
+      rationale: `Funding=${funding}; mark/index basis=${basisPct === null ? "unavailable" : basisPct.toFixed(5) + "%"}; open interest=${openInterest}.`,
       interpretation: "Contrarian crowding proxy only; not a liquidation signal or standalone entry trigger.",
     };
   } catch (error) {
@@ -268,7 +268,7 @@ async function fetchSentiment(symbol: string): Promise<Record<string, any>> {
       negative_headlines: negativeCount, score,
       direction: score >= 60 ? "BUY" : (score <= 40 ? "SELL" : "HOLD"),
       headlines: unique.slice(0, 5),
-      rationale: \`Matched \${unique.length} asset-related headlines in the last 24 hours; keyword polarity score=\${score}/100.\`,
+      rationale: `Matched ${unique.length} asset-related headlines in the last 24 hours; keyword polarity score=${score}/100.`,
       limitation: "Headline keyword scoring is a weak sentiment proxy; no social posts, analyst ratings, or verified causal interpretation.",
     };
   } catch (error) {
@@ -378,8 +378,8 @@ Deno.serve(async (req: Request) => {
       }
 
       const findings = [
-        { agent: "Technical Agent", status: "ok", direction: technicalScore >= 60 ? "BUY" : (technicalScore <= 40 ? "SELL" : "HOLD"), score: Math.round(technicalScore), rationale: \`EMA20=\${ema20}; EMA50=\${ema50}; RSI14=\${rsi14.toFixed(2)}; ATR14=\${atr14}; completed-candle volume ratio=\${volumeRatio === null ? "unavailable" : volumeRatio.toFixed(2) + "x"}.\` },
-        { agent: "Market Regime Agent", status: "ok", direction: regime === "TREND_UP" ? "BUY" : (regime === "TREND_DOWN" ? "SELL" : "HOLD"), score: Math.round(regimeScore), rationale: \`Regime=\${regime}; EMA50 slope=\${regimeInfo.slope_pct.toFixed(4)}%; ATR=\${regimeInfo.atr_pct.toFixed(4)}% of price.\` },
+        { agent: "Technical Agent", status: "ok", direction: technicalScore >= 60 ? "BUY" : (technicalScore <= 40 ? "SELL" : "HOLD"), score: Math.round(technicalScore), rationale: `EMA20=${ema20}; EMA50=${ema50}; RSI14=${rsi14.toFixed(2)}; ATR14=${atr14}; completed-candle volume ratio=${volumeRatio === null ? "unavailable" : volumeRatio.toFixed(2) + "x"}.` },
+        { agent: "Market Regime Agent", status: "ok", direction: regime === "TREND_UP" ? "BUY" : (regime === "TREND_DOWN" ? "SELL" : "HOLD"), score: Math.round(regimeScore), rationale: `Regime=${regime}; EMA50 slope=${regimeInfo.slope_pct.toFixed(4)}%; ATR=${regimeInfo.atr_pct.toFixed(4)}% of price.` },
         { agent: "Derivatives Agent", status: derivatives.status, direction: derivatives.direction, score: derivatives.score, rationale: derivatives.rationale ?? derivatives.limitations?.join("; ") ?? "Unavailable" },
         { agent: "Sentiment Agent", status: sentiment.status, direction: sentiment.direction, score: sentiment.score, rationale: sentiment.rationale ?? sentiment.limitations?.join("; ") ?? "Unavailable" },
         { agent: "Thesis Synthesis Agent", status: "derived", direction: thesisScore >= 60 ? "BUY" : (thesisScore <= 40 ? "SELL" : "HOLD"), score: Math.round(thesisScore), rationale: "Derived only from Technical and Market Regime evidence; not an independent signal." },
