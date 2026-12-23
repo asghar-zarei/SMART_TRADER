@@ -760,15 +760,17 @@ class MainActivity : Activity() {
                         if (refresh != null) writeSecureValue("refresh_token", refresh)
                         done(true, if (register) "حساب با موفقیت ایجاد شد و وارد شدید." else "ورود موفق بود.", true)
                     } else if (register) {
-                        val user = json.optJSONObject("user")
-                        val userId = user?.optString("id").orEmpty()
-                        val identities = user?.optJSONArray("identities")
-                        if (userId.isNotBlank() && identities != null && identities.length() == 0) {
+                        // Supabase GoTrue may return the user object at the JSON root or under "user".
+                        val user = json.optJSONObject("user") ?: json
+                        val userId = user.optString("id").takeIf { it.isNotBlank() && it != "null" }
+                        val identities = user.optJSONArray("identities")
+                        if (userId != null && identities != null && identities.length() == 0) {
                             done(false, "این ایمیل از قبل ثبت شده است. از گزینه «ورود» استفاده کنید.", false)
-                        } else if (userId.isNotBlank()) {
+                        } else if (userId != null) {
                             done(true, "ثبت‌نام انجام شد. لینک تأیید را از ایمیل باز کنید؛ سپس با همین ایمیل وارد شوید.", false)
                         } else {
-                            done(false, "پاسخ ثبت‌نام از سرور کامل نبود. تنظیمات Auth پروژه Supabase را بررسی کنید.", false)
+                            val responseKeys = json.keys().asSequence().take(6).joinToString(", ")
+                            done(false, "پاسخ ثبت‌نام قابل تشخیص نبود (HTTP $code؛ فیلدها: " + responseKeys.ifBlank { "خالی" } + ").", false)
                         }
                     } else {
                         done(false, "ورود توکن معتبر برنگرداند؛ ایمیل را تأیید کنید یا دوباره تلاش کنید.", false)
