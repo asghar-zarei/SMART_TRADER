@@ -117,11 +117,12 @@ async function fetchJson(url: string, init?: RequestInit): Promise<any> {
 }
 
 function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-async function fetchDerivatives(symbol: string) {
+async function fetchDerivatives(symbol: string): Promise<Record<string, any>> {
   try {
     let funding: number | null = null;
     let openInterest: number | null = null;
@@ -213,7 +214,7 @@ function assetTerms(symbol: string): string[] {
   return [base.toLowerCase(), ...(names[base] ?? [])].filter((x) => x.length >= 2);
 }
 
-async function fetchSentiment(symbol: string) {
+async function fetchSentiment(symbol: string): Promise<Record<string, any>> {
   if (!(symbol.startsWith("HL:") || symbol.endsWith("USDT") || symbol.endsWith("USDC"))) {
     return { status: "unavailable", score: null, direction: "HOLD", limitations: ["Asset-specific crypto RSS sentiment is not enabled for this market."] };
   }
