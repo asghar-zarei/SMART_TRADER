@@ -499,7 +499,7 @@ class MainActivity : Activity() {
 
         val aiDeskPanel = card()
         aiDeskPanel.addView(txt("AI DESK • تحلیل چندعاملی", 16f, Color.WHITE, true))
-        aiDeskPanel.addView(txt("سه عامل مستقل روند، مومنتوم و کندل را بررسی می‌کنند؛ نتیجه فقط پیشنهاد آزمایشی است.", 11f, muted))
+        aiDeskPanel.addView(txt("تحلیل تکنیکال، رژیم بازار و جمع‌بندی سناریوها؛ مشتقات و احساسات بازار تا اتصال منبع معتبر غیرفعال‌اند. خروجی فقط آزمایشی است.", 11f, muted))
         aiAgentView = txt("برای شروع تحلیل، وارد حساب شوید و داده بازار را دریافت کنید.", 12f, Color.WHITE)
         aiDeskPanel.addView(aiAgentView)
         aiAgentButton = actionButton("اجرای تحلیل AI", 0xFF315C87.toInt())
@@ -886,7 +886,7 @@ class MainActivity : Activity() {
         aiAgentButton.isEnabled = false
         aiPaperButton.isEnabled = false
         aiPaperButton.alpha = 0.5f
-        aiAgentView.text = "در حال اجرای سه عامل تحلیل و کنترل ریسک..."
+        aiAgentView.text = "در حال تحلیل تکنیکال، رژیم بازار و کنترل ریسک..."
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -938,10 +938,16 @@ class MainActivity : Activity() {
                 val entry = result.optDouble("entry", 0.0)
                 val stop = if (result.isNull("stop_loss")) "—" else String.format(java.util.Locale.US, "%.${digits}f", result.optDouble("stop_loss"))
                 val target = if (result.isNull("take_profit")) "—" else String.format(java.util.Locale.US, "%.${digits}f", result.optDouble("take_profit"))
-                val message = "نتیجه: $side  •  اطمینان: ${String.format(java.util.Locale.US, "%.0f", result.optDouble("confidence") * 100)}%\n" +
+                val composite = result.optJSONObject("composite") ?: JSONObject()
+                val dataQuality = result.optJSONObject("data_quality") ?: JSONObject()
+                val warnings = dataQuality.optJSONArray("warnings") ?: JSONArray()
+                val warningText = (0 until warnings.length()).joinToString("\n") { "⚠ " + warnings.optString(it) }
+                val message = "نتیجه: $side  •  هم‌سویی: ${String.format(java.util.Locale.US, "%.0f", composite.optDouble("directional_score", 0.0))}/100\n" +
+                    "پوشش داده: ${composite.optInt("coverage_pct", 0)}%  •  کیفیت داده: ${dataQuality.optString("status", "نامشخص")}\n" +
                     "ورود: ${String.format(java.util.Locale.US, "%.${digits}f", entry)}  •  حدضرر: $stop  •  هدف: $target\n" +
-                    "ریسک تخمینی: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
-                    "$findingText\n${result.optString("explanation")}\nحالت: ${result.optString("mode")} • فقط آزمایشی"
+                    "ریسک هدف: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("risk_amount"))} USD\n" +
+                    "ریسک برآوردی تا حدضرر: ${String.format(java.util.Locale.US, "%.2f", risk.optDouble("estimated_loss_at_stop"))} USD\n" +
+                    "$findingText\n${result.optString("explanation")}\n$warningText\nحالت: ${result.optString("mode")} • فقط آزمایشی"
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     aiRunId = runId.takeIf { it.isNotBlank() }

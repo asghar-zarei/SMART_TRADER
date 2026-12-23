@@ -13,8 +13,20 @@ const json = (body: unknown, status = 200) =>
 type Candle = { time: number; open: number; high: number; low: number; close: number };
 type Side = "BUY" | "SELL" | "HOLD";
 
+const clamp = (value: number, min = 0, max = 100) => Math.min(max, Math.max(min, value));
+
+function timeframeSeconds(value: string): number | null {
+  const map: Record<string, number> = {
+    M1: 60, M5: 300, M15: 900, M30: 1800,
+    H1: 3600, H4: 14400, D1: 86400,
+    "1m": 60, "5m": 300, "15m": 900, "30m": 1800,
+    "1h": 3600, "4h": 14400, "1d": 86400,
+  };
+  return map[value] ?? null;
+}
+
 function ema(values: number[], period: number): number {
-  if (values.length < period) throw new Error("At least 50 closes are required");
+  if (values.length < period) throw new Error(`At least ${period} closes are required`);
   let current = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
   const alpha = 2 / (period + 1);
   for (const value of values.slice(period)) current = alpha * value + (1 - alpha) * current;
@@ -53,7 +65,7 @@ function validateCandles(bars: Candle[]) {
   }
   let previous = 0;
   for (const b of bars) {
-    if (![b.time, b.open, b.high, b.low, b.close].every(Number.isFinite) ||
+    if (!b || ![b.time, b.open, b.high, b.low, b.close].every(Number.isFinite) ||
         b.time <= previous || b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0 ||
         b.high < Math.max(b.open, b.close, b.low) ||
         b.low > Math.min(b.open, b.close, b.high)) {
@@ -83,34 +95,17 @@ function headersFor(apikey: string, authorization: string, representation = fals
   };
 }
 
-async function optionalModelConsensus(symbol: string, timeframe: string, evidence: unknown) {
-  const base = Deno.env.get("AI_PROVIDER_BASE_URL")?.replace(/\/$/, "");
-  const key = Deno.env.get("AI_PROVIDER_API_KEY");
-  const model = Deno.env.get("AI_MODEL");
-  if (!base || !key || !model) return null;
-  try {
-    const response = await fetch(base + "/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: "Use only the supplied technical evidence. Return JSON: direction (BUY, SELL, HOLD), confidence (0..1), explanation. Research only; never claim certainty or request live execution." },
-          { role: "user", content: JSON.stringify({ symbol, timeframe, evidence }) },
-        ],
-      }),
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    const result = JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
-    if (!["BUY", "SELL", "HOLD"].includes(result.direction) ||
-        !Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1) return null;
-    return { side: result.direction as Side, confidence: result.confidence, explanation: String(result.explanation ?? "").slice(0, 1200) };
-  } catch {
-    return null;
-  }
+function classifyRegime(closes: number[], lastClose: number, ema20: number, ema50: number, atr14: number) {
+  const priorEma50 = ema(closes.slice(0, -Math.min(10, closes.length - 50)), 50);
+  const slopePct = priorEma50 > 0 ? (ema50 / priorEma50 - 1) * 100 : 0;
+  const atrPct = atr14 / lastClose * 100;
+  const trendThreshold = 0.035;
+  let regime = "TRANSITION";
+  if (atrPct >= 2.5) regime = "HIGH_VOLATILITY";
+  else if (lastClose > ema50 && ema20 > ema50 && slopePct > trendThreshold) regime = "TREND_UP";
+  else if (lastClose < ema50 && ema20 < ema50 && slopePct < -trendThreshold) regime = "TREND_DOWN";
+  else if (Math.abs(slopePct) <= trendThreshold) regime = "RANGE";
+  return { regime, slope_pct: slopePct, atr_pct: atrPct };
 }
 
 Deno.serve(async (req: Request) => {
@@ -134,63 +129,133 @@ Deno.serve(async (req: Request) => {
       const timeframe = String(body.timeframe ?? "");
       const balance = Number(body.account_balance);
       const riskPercent = Number(body.risk_percent);
-      if (!/^[A-Z0-9._/-]{3,24}$/.test(symbol) || timeframe.length < 1 || timeframe.length > 8 ||
+      if (!/^[A-Z0-9:._/-]{3,24}$/.test(symbol) || !timeframeSeconds(timeframe) ||
           !Number.isFinite(balance) || balance <= 0 || balance > 100_000_000 ||
           !Number.isFinite(riskPercent) || riskPercent <= 0 || riskPercent > 2) {
         return json({ error: "Invalid symbol, timeframe, balance, or risk percentage" }, 422);
       }
       const bars = body.candles as Candle[];
       validateCandles(bars);
-      const closes = bars.map((b) => b.close);
+      const interval = timeframeSeconds(timeframe)!;
       const last = bars[bars.length - 1];
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const ageSeconds = nowSeconds - last.time;
+      const maxAgeSeconds = Math.max(interval * 3, 600);
+      const dataFresh = ageSeconds >= -60 && ageSeconds <= maxAgeSeconds;
+      const closes = bars.map((b) => b.close);
+      const ema20 = ema(closes, 20);
       const ema50 = ema(closes, 50);
       const rsi14 = rsi(closes);
       const atr14 = atr(bars);
-      const trend = last.close > ema50 ? 1 : -1;
-      const momentum = rsi14 >= 52 && rsi14 <= 68 ? 1 : (rsi14 >= 32 && rsi14 <= 48 ? -1 : 0);
-      const candle = last.close > last.open ? 1 : (last.close < last.open ? -1 : 0);
-      const findings = [
-        { agent: "Trend Agent", direction: trend > 0 ? "BUY" : "SELL", score: trend, rationale: `Close ${last.close} is ${trend > 0 ? "above" : "below"} EMA50 ${ema50}.` },
-        { agent: "Momentum Agent", direction: momentum > 0 ? "BUY" : (momentum < 0 ? "SELL" : "HOLD"), score: momentum, rationale: `RSI14 is ${rsi14.toFixed(2)}.` },
-        { agent: "Candle Agent", direction: candle > 0 ? "BUY" : (candle < 0 ? "SELL" : "HOLD"), score: candle, rationale: "Last candle body direction is a low-weight confirmation." },
+      const regimeInfo = classifyRegime(closes, last.close, ema20, ema50, atr14);
+      const cryptoLike = symbol.startsWith("HL:") || symbol.endsWith("USDT") || symbol.endsWith("USDC");
+      const volatilityLimit = cryptoLike ? 2.5 : 1.2;
+      const regime = regimeInfo.atr_pct >= volatilityLimit ? "HIGH_VOLATILITY" : regimeInfo.regime;
+
+      let technicalScore = 50;
+      if (last.close > ema50) technicalScore += 15;
+      else if (last.close < ema50) technicalScore -= 15;
+      if (ema20 > ema50) technicalScore += 10;
+      else if (ema20 < ema50) technicalScore -= 10;
+      if (rsi14 >= 55 && rsi14 <= 70) technicalScore += 10;
+      else if (rsi14 <= 45 && rsi14 >= 30) technicalScore -= 10;
+      else if (rsi14 > 75 || rsi14 < 25) technicalScore += 0;
+      if (last.close > last.open) technicalScore += 5;
+      else if (last.close < last.open) technicalScore -= 5;
+      technicalScore = clamp(technicalScore);
+
+      let regimeScore = 50;
+      if (regime === "TREND_UP") regimeScore = 80;
+      else if (regime === "TREND_DOWN") regimeScore = 20;
+      else if (regime === "HIGH_VOLATILITY") regimeScore = 50;
+      else if (regime === "RANGE") regimeScore = 50;
+      else regimeScore = 50;
+
+      // Thesis is a transparent synthesis of Technical and Regime, not an independent data feed.
+      const thesisScore = clamp(technicalScore * 0.6 + regimeScore * 0.4);
+      const availableWeight = 0.7;
+      const directionalScore = (technicalScore * 0.3 + regimeScore * 0.2 + thesisScore * 0.2) / availableWeight;
+      let proposedSide: Side = directionalScore >= 65 ? "BUY" : (directionalScore <= 35 ? "SELL" : "HOLD");
+      const dataWarnings: string[] = [
+        "Volume is not included in the Android OHLC payload; volume confirmation is unavailable.",
+        "Derivatives and sentiment providers are not connected; those agents are unavailable.",
+        "Thesis score is derived from Technical and Regime evidence and is not an independent observation.",
+        "Directional score is an alignment score, not a probability of profit.",
       ];
-      const total = trend + momentum + candle;
-      const localSide: Side = total >= 2 ? "BUY" : (total <= -2 ? "SELL" : "HOLD");
-      const evidence = { ema50, rsi14, atr14, scores: [trend, momentum, candle], local_consensus: localSide };
-      const llm = await optionalModelConsensus(symbol, timeframe, evidence);
-      const side: Side = llm?.side ?? localSide;
-      const confidence = llm?.confidence ?? (side === "HOLD" ? 0 : Math.min(0.95, Math.abs(total) / 3));
-      const explanation = llm?.explanation ?? `Local evidence consensus ${total >= 0 ? "+" : ""}${total}/3. EMA50=${ema50}; RSI14=${rsi14.toFixed(2)}; ATR14=${atr14}. No model provider is configured, so deterministic specialist agents supplied the consensus.`;
+      if (!dataFresh) {
+        dataWarnings.push(`Last candle is stale or future-dated (age ${ageSeconds}s; allowed ${maxAgeSeconds}s).`);
+        proposedSide = "HOLD";
+      }
+
+      const findings = [
+        { agent: "Technical Agent", status: "ok", direction: technicalScore >= 60 ? "BUY" : (technicalScore <= 40 ? "SELL" : "HOLD"), score: Math.round(technicalScore), rationale: `EMA20=${ema20}; EMA50=${ema50}; RSI14=${rsi14.toFixed(2)}; ATR14=${atr14}.` },
+        { agent: "Market Regime Agent", status: "ok", direction: regime === "TREND_UP" ? "BUY" : (regime === "TREND_DOWN" ? "SELL" : "HOLD"), score: Math.round(regimeScore), rationale: `Regime=${regime}; EMA50 slope=${regimeInfo.slope_pct.toFixed(4)}%; ATR=${regimeInfo.atr_pct.toFixed(4)}% of price.` },
+        { agent: "Derivatives Agent", status: "unavailable", direction: "HOLD", score: null, rationale: "No trusted funding/open-interest/basis provider is connected." },
+        { agent: "Sentiment Agent", status: "unavailable", direction: "HOLD", score: null, rationale: "No timestamped news/social sentiment provider is connected." },
+        { agent: "Thesis Synthesis Agent", status: "derived", direction: thesisScore >= 60 ? "BUY" : (thesisScore <= 40 ? "SELL" : "HOLD"), score: Math.round(thesisScore), rationale: "Derived only from Technical and Market Regime evidence; not an independent signal." },
+      ];
+
       const entry = last.close;
       let stop_loss: number | null = null;
       let take_profit: number | null = null;
-      if (side === "BUY") { stop_loss = entry - 1.5 * atr14; take_profit = entry + 2.25 * atr14; }
-      if (side === "SELL") { stop_loss = entry + 1.5 * atr14; take_profit = entry - 2.25 * atr14; }
+      if (proposedSide === "BUY") { stop_loss = entry - 1.5 * atr14; take_profit = entry + 2.25 * atr14; }
+      if (proposedSide === "SELL") { stop_loss = entry + 1.5 * atr14; take_profit = entry - 2.25 * atr14; }
+
       const riskAmount = balance * riskPercent / 100;
       const stopDistance = stop_loss === null ? 0 : Math.abs(entry - stop_loss);
-      const levelsValid = side === "BUY" ? stop_loss! < entry && entry < take_profit! :
-        (side === "SELL" ? take_profit! < entry && entry < stop_loss! : false);
-      const riskPassed = side !== "HOLD" && levelsValid &&
-        stop_loss !== null && take_profit !== null && stop_loss > 0 && take_profit > 0 &&
-        stopDistance > 0 && Number.isFinite(riskAmount / stopDistance) &&
-        (riskAmount / stopDistance) <= 1e12;
+      const levelsValid = proposedSide === "BUY" ? stop_loss! > 0 && stop_loss! < entry && entry < take_profit! :
+        (proposedSide === "SELL" ? take_profit! > 0 && take_profit! < entry && entry < stop_loss! : false);
+      const maxNotional = balance * 0.25;
+      const rawQuantity = stopDistance > 0 ? riskAmount / stopDistance : 0;
+      const notionalCappedQuantity = entry > 0 ? Math.min(rawQuantity, maxNotional / entry) : 0;
+      const estimatedLossAtStop = notionalCappedQuantity * stopDistance;
+      const riskPassed = dataFresh && proposedSide !== "HOLD" && levelsValid &&
+        Number.isFinite(notionalCappedQuantity) && notionalCappedQuantity > 0 &&
+        Number.isFinite(estimatedLossAtStop) && estimatedLossAtStop <= riskAmount + 1e-8 &&
+        notionalCappedQuantity * entry <= maxNotional + 1e-8;
+      const vetoReasons: string[] = [];
+      if (!dataFresh) vetoReasons.push("Market data is stale or future-dated.");
+      if (proposedSide === "HOLD") vetoReasons.push("Directional alignment is below the entry threshold.");
+      if (!levelsValid) vetoReasons.push("Entry, stop, or target levels are invalid.");
+      if (!Number.isFinite(notionalCappedQuantity) || notionalCappedQuantity <= 0) vetoReasons.push("Position quantity is invalid.");
+      if (notionalCappedQuantity * entry > maxNotional + 1e-8) vetoReasons.push("Position notional exceeds the 25% paper-equity cap.");
+
       const risk = {
         passed: riskPassed,
+        status: riskPassed ? "passed" : "blocked",
         risk_amount: riskAmount,
         stop_distance: stopDistance,
-        quantity: riskPassed ? riskAmount / stopDistance : 0,
-        reason: riskPassed ? "Risk limits passed for paper trading." : "No valid directional proposal or risk levels; no order is eligible.",
+        quantity: riskPassed ? notionalCappedQuantity : 0,
+        max_notional: maxNotional,
+        estimated_notional: riskPassed ? notionalCappedQuantity * entry : 0,
+        estimated_loss_at_stop: riskPassed ? estimatedLossAtStop : 0,
+        reason: riskPassed ? "Stop-distance sizing passed; notional capped at 25% of paper equity. Fees/slippage are not included." : vetoReasons.join(" "),
+        veto_reasons: vetoReasons,
       };
-      const finalSide: Side = riskPassed ? side : "HOLD";
+      const finalSide: Side = riskPassed ? proposedSide : "HOLD";
       if (!riskPassed) { stop_loss = null; take_profit = null; }
+
       const result = {
         id: crypto.randomUUID(), user_id: auth.id, symbol, timeframe,
         created_at: new Date().toISOString(),
-        mode: llm ? "llm_coordinator" : "local_consensus",
-        findings, consensus: finalSide,
-        confidence: riskPassed ? confidence : 0,
-        entry, stop_loss, take_profit, risk,
-        explanation: riskPassed ? explanation : explanation + " Risk validation failed; paper execution is disabled.",
+        mode: "deterministic_technical_regime_thesis",
+        findings,
+        agents: {
+          technical: { status: "ok", score: Math.round(technicalScore), ema20, ema50, rsi14, atr14 },
+          market_regime: { status: "ok", score: Math.round(regimeScore), regime, slope_pct: regimeInfo.slope_pct, atr_pct: regimeInfo.atr_pct },
+          derivatives: { status: "unavailable", score: null, limitations: ["No trusted derivatives data source connected."] },
+          sentiment: { status: "unavailable", score: null, limitations: ["No timestamped sentiment source connected."] },
+          thesis: { status: "derived", score: Math.round(thesisScore), independent: false },
+        },
+        data_quality: { status: dataFresh ? "valid" : "stale", last_candle_age_seconds: ageSeconds, warnings: dataWarnings },
+        composite: { status: "available", directional_score: Math.round(directionalScore), available_weight: availableWeight, coverage_pct: 70, score_method: "renormalized", interpretation: "Alignment score only; not probability of profit." },
+        consensus: finalSide,
+        confidence: riskPassed ? Math.min(0.95, Math.abs(directionalScore - 50) / 50) : 0,
+        entry,
+        stop_loss,
+        take_profit,
+        risk,
+        explanation: `Technical=${Math.round(technicalScore)}/100; Regime=${regime} (${Math.round(regimeScore)}/100); derived Thesis=${Math.round(thesisScore)}/100. Derivatives and Sentiment are unavailable. ${risk.reason}`,
         paper_only: true,
       };
       const saved = await fetch(root + "/agent_runs", {
@@ -242,7 +307,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (route.length === 1 && route[0] === "health" && req.method === "GET") {
-      return json({ status: "ok", service: "ai-trader-agents", execution: "paper-only" });
+      return json({ status: "ok", service: "ai-trader-agents", execution: "paper-only", analysis: "technical-regime-risk" });
     }
     return json({ error: "Route not found" }, 404);
   } catch (error) {
