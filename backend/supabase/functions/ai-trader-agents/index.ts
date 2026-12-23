@@ -99,15 +99,13 @@ function classifyRegime(closes: number[], lastClose: number, ema20: number, ema5
   const priorEma50 = ema(closes.slice(0, -Math.min(10, closes.length - 50)), 50);
   const slopePct = priorEma50 > 0 ? (ema50 / priorEma50 - 1) * 100 : 0;
   const atrPct = atr14 / lastClose * 100;
-  const cryptoLike = /^(HL:|.*USDT$|.*USDC$)/.test("");
-  // The caller supplies a symbol-specific volatility threshold below.
   const trendThreshold = 0.035;
   let regime = "TRANSITION";
   if (atrPct >= 2.5) regime = "HIGH_VOLATILITY";
   else if (lastClose > ema50 && ema20 > ema50 && slopePct > trendThreshold) regime = "TREND_UP";
   else if (lastClose < ema50 && ema20 < ema50 && slopePct < -trendThreshold) regime = "TREND_DOWN";
   else if (Math.abs(slopePct) <= trendThreshold) regime = "RANGE";
-  return { regime, slope_pct: slopePct, atr_pct: atrPct, crypto_like: cryptoLike };
+  return { regime, slope_pct: slopePct, atr_pct: atrPct };
 }
 
 Deno.serve(async (req: Request) => {
@@ -249,7 +247,7 @@ Deno.serve(async (req: Request) => {
           sentiment: { status: "unavailable", score: null, limitations: ["No timestamped sentiment source connected."] },
           thesis: { status: "derived", score: Math.round(thesisScore), independent: false },
         },
-        data_quality: { status: dataFresh ? "valid_with_gaps" : "stale", last_candle_age_seconds: ageSeconds, warnings: dataWarnings },
+        data_quality: { status: dataFresh ? "valid" : "stale", last_candle_age_seconds: ageSeconds, warnings: dataWarnings },
         composite: { status: "available", directional_score: Math.round(directionalScore), available_weight: availableWeight, coverage_pct: 70, score_method: "renormalized", interpretation: "Alignment score only; not probability of profit." },
         consensus: finalSide,
         confidence: riskPassed ? Math.min(0.95, Math.abs(directionalScore - 50) / 50) : 0,
