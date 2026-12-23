@@ -191,12 +191,12 @@ async function fetchDerivatives(symbol: string) {
 }
 
 function xmlText(value: string): string {
-  return value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+  return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-    .replace(/\\s+/g, " ").trim();
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+    .replace(/\s+/g, " ").trim();
 }
 
 function assetTerms(symbol: string): string[] {
@@ -214,6 +214,9 @@ function assetTerms(symbol: string): string[] {
 }
 
 async function fetchSentiment(symbol: string) {
+  if (!(symbol.startsWith("HL:") || symbol.endsWith("USDT") || symbol.endsWith("USDC"))) {
+    return { status: "unavailable", score: null, direction: "HOLD", limitations: ["Asset-specific crypto RSS sentiment is not enabled for this market."] };
+  }
   const terms = assetTerms(symbol);
   if (!terms.length) return { status: "unavailable", score: null, direction: "HOLD", limitations: ["No asset identifier for news matching."] };
   try {
@@ -228,11 +231,11 @@ async function fetchSentiment(symbol: string) {
       if (item.status !== "fulfilled" || !item.value.ok) continue;
       const xml = await item.value.text();
       const source = i === 0 ? "CoinDesk" : "Cointelegraph";
-      for (const match of xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)) {
+      for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
         const block = match[1];
-        const titleRaw = block.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? "";
-        const linkRaw = block.match(/<link[^>]*>([\\s\\S]*?)<\\/link>/i)?.[1] ?? "";
-        const dateRaw = block.match(/<pubDate[^>]*>([\\s\\S]*?)<\\/pubDate>/i)?.[1] ?? "";
+        const titleRaw = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+        const linkRaw = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1] ?? "";
+        const dateRaw = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1] ?? "";
         const title = xmlText(titleRaw);
         const link = xmlText(linkRaw);
         const date = new Date(xmlText(dateRaw));
@@ -314,6 +317,22 @@ Deno.serve(async (req: Request) => {
       const volatilityLimit = cryptoLike ? 2.5 : 1.2;
       const regime = regimeInfo.atr_pct >= volatilityLimit ? "HIGH_VOLATILITY" : regimeInfo.regime;
 
+      const volumeReferenceIndex = bars.length - 2; // Use the last completed candle, not the potentially open candle.
+      const referenceVolume = bars[volumeReferenceIndex]?.volume ?? 0;
+      const priorVolumes = bars.slice(Math.max(0, volumeReferenceIndex - 20), volumeReferenceIndex)
+        .map((bar) => bar.volume ?? 0).filter((value) => value > 0);
+      const averageVolume = priorVolumes.length === 20
+        ? priorVolumes.reduce((sum, value) => sum + value, 0) / priorVolumes.length : 0;
+      const volumeRatio = averageVolume > 0 && referenceVolume > 0 ? referenceVolume / averageVolume : null;
+      let volumeScore = 50;
+      let volumeDirection: Side = "HOLD";
+      if (volumeRatio !== null && volumeRatio >= 1.5) {
+        if (bars[volumeReferenceIndex].close > bars[volumeReferenceIndex].open) {
+          volumeScore = 70; volumeDirection = "BUY";
+        } else if (bars[volumeReferenceIndex].close < bars[volumeReferenceIndex].open) {
+          volumeScore = 30; volumeDirection = "SELL";
+        }
+      }
       let technicalScore = 50;
       if (last.close > ema50) technicalScore += 15;
       else if (last.close < ema50) technicalScore -= 15;
@@ -321,9 +340,9 @@ Deno.serve(async (req: Request) => {
       else if (ema20 < ema50) technicalScore -= 10;
       if (rsi14 >= 55 && rsi14 <= 70) technicalScore += 10;
       else if (rsi14 <= 45 && rsi14 >= 30) technicalScore -= 10;
-      else if (rsi14 > 75 || rsi14 < 25) technicalScore += 0;
       if (last.close > last.open) technicalScore += 5;
       else if (last.close < last.open) technicalScore -= 5;
+      if (volumeRatio !== null && volumeRatio >= 1.5) technicalScore += volumeDirection === "BUY" ? 8 : (volumeDirection === "SELL" ? -8 : 0);
       technicalScore = clamp(technicalScore);
 
       let regimeScore = 50;
@@ -335,25 +354,30 @@ Deno.serve(async (req: Request) => {
 
       // Thesis is a transparent synthesis of Technical and Regime, not an independent data feed.
       const thesisScore = clamp(technicalScore * 0.6 + regimeScore * 0.4);
-      const availableWeight = 0.7;
-      const directionalScore = (technicalScore * 0.3 + regimeScore * 0.2 + thesisScore * 0.2) / availableWeight;
+      const derivativesAvailable = derivatives.status === "ok" && typeof derivatives.score === "number";
+      const sentimentAvailable = sentiment.status === "ok" && typeof sentiment.score === "number";
+      const availableWeight = 0.3 + 0.2 + (derivativesAvailable ? 0.2 : 0) + (sentimentAvailable ? 0.1 : 0) + 0.2;
+      const weightedTotal = technicalScore * 0.3 + regimeScore * 0.2 +
+        (derivativesAvailable ? derivatives.score * 0.2 : 0) +
+        (sentimentAvailable ? sentiment.score * 0.1 : 0) + thesisScore * 0.2;
+      const directionalScore = weightedTotal / availableWeight;
       let proposedSide: Side = directionalScore >= 65 ? "BUY" : (directionalScore <= 35 ? "SELL" : "HOLD");
-      const dataWarnings: string[] = [
-        "Volume is not included in the Android OHLC payload; volume confirmation is unavailable.",
-        "Derivatives and sentiment providers are not connected; those agents are unavailable.",
-        "Thesis score is derived from Technical and Regime evidence and is not an independent observation.",
-        "Directional score is an alignment score, not a probability of profit.",
-      ];
+      const dataWarnings: string[] = [];
+      if (volumeRatio === null) dataWarnings.push("Usable candle volume is unavailable; volume confirmation was omitted.");
+      if (!derivativesAvailable) dataWarnings.push("Derivatives data unavailable: " + (derivatives.limitations?.join("; ") ?? "provider returned no data"));
+      if (!sentimentAvailable) dataWarnings.push("Asset-specific sentiment unavailable: " + (sentiment.limitations?.join("; ") ?? "no matching recent headlines"));
+      dataWarnings.push("Thesis score is derived from Technical and Regime evidence and is not an independent observation.");
+      dataWarnings.push("Directional score is an alignment score, not a probability of profit.");
       if (!dataFresh) {
         dataWarnings.push(`Last candle is stale or future-dated (age ${ageSeconds}s; allowed ${maxAgeSeconds}s).`);
         proposedSide = "HOLD";
       }
 
       const findings = [
-        { agent: "Technical Agent", status: "ok", direction: technicalScore >= 60 ? "BUY" : (technicalScore <= 40 ? "SELL" : "HOLD"), score: Math.round(technicalScore), rationale: `EMA20=${ema20}; EMA50=${ema50}; RSI14=${rsi14.toFixed(2)}; ATR14=${atr14}.` },
-        { agent: "Market Regime Agent", status: "ok", direction: regime === "TREND_UP" ? "BUY" : (regime === "TREND_DOWN" ? "SELL" : "HOLD"), score: Math.round(regimeScore), rationale: `Regime=${regime}; EMA50 slope=${regimeInfo.slope_pct.toFixed(4)}%; ATR=${regimeInfo.atr_pct.toFixed(4)}% of price.` },
-        { agent: "Derivatives Agent", status: "unavailable", direction: "HOLD", score: null, rationale: "No trusted funding/open-interest/basis provider is connected." },
-        { agent: "Sentiment Agent", status: "unavailable", direction: "HOLD", score: null, rationale: "No timestamped news/social sentiment provider is connected." },
+        { agent: "Technical Agent", status: "ok", direction: technicalScore >= 60 ? "BUY" : (technicalScore <= 40 ? "SELL" : "HOLD"), score: Math.round(technicalScore), rationale: \`EMA20=\${ema20}; EMA50=\${ema50}; RSI14=\${rsi14.toFixed(2)}; ATR14=\${atr14}; completed-candle volume ratio=\${volumeRatio === null ? "unavailable" : volumeRatio.toFixed(2) + "x"}.\` },
+        { agent: "Market Regime Agent", status: "ok", direction: regime === "TREND_UP" ? "BUY" : (regime === "TREND_DOWN" ? "SELL" : "HOLD"), score: Math.round(regimeScore), rationale: \`Regime=\${regime}; EMA50 slope=\${regimeInfo.slope_pct.toFixed(4)}%; ATR=\${regimeInfo.atr_pct.toFixed(4)}% of price.\` },
+        { agent: "Derivatives Agent", status: derivatives.status, direction: derivatives.direction, score: derivatives.score, rationale: derivatives.rationale ?? derivatives.limitations?.join("; ") ?? "Unavailable" },
+        { agent: "Sentiment Agent", status: sentiment.status, direction: sentiment.direction, score: sentiment.score, rationale: sentiment.rationale ?? sentiment.limitations?.join("; ") ?? "Unavailable" },
         { agent: "Thesis Synthesis Agent", status: "derived", direction: thesisScore >= 60 ? "BUY" : (thesisScore <= 40 ? "SELL" : "HOLD"), score: Math.round(thesisScore), rationale: "Derived only from Technical and Market Regime evidence; not an independent signal." },
       ];
 
@@ -400,24 +424,24 @@ Deno.serve(async (req: Request) => {
       const result = {
         id: crypto.randomUUID(), user_id: auth.id, symbol, timeframe,
         created_at: new Date().toISOString(),
-        mode: "deterministic_technical_regime_thesis",
+        mode: "technical_regime_volume_derivatives_sentiment_thesis",
         findings,
         agents: {
-          technical: { status: "ok", score: Math.round(technicalScore), ema20, ema50, rsi14, atr14 },
+          technical: { status: "ok", score: Math.round(technicalScore), ema20, ema50, rsi14, atr14, volume: { status: volumeRatio === null ? "unavailable" : "ok", reference_time: bars[volumeReferenceIndex]?.time ?? null, last_completed_volume: referenceVolume, average_previous_20: averageVolume, ratio: volumeRatio, score: Math.round(volumeScore), direction: volumeDirection } },
           market_regime: { status: "ok", score: Math.round(regimeScore), regime, slope_pct: regimeInfo.slope_pct, atr_pct: regimeInfo.atr_pct },
-          derivatives: { status: "unavailable", score: null, limitations: ["No trusted derivatives data source connected."] },
-          sentiment: { status: "unavailable", score: null, limitations: ["No timestamped sentiment source connected."] },
+          derivatives,
+          sentiment,
           thesis: { status: "derived", score: Math.round(thesisScore), independent: false },
         },
         data_quality: { status: dataFresh ? "valid" : "stale", last_candle_age_seconds: ageSeconds, warnings: dataWarnings },
-        composite: { status: "available", directional_score: Math.round(directionalScore), available_weight: availableWeight, coverage_pct: 70, score_method: "renormalized", interpretation: "Alignment score only; not probability of profit." },
+        composite: { status: "available", directional_score: Math.round(directionalScore), available_weight: availableWeight, coverage_pct: Math.round(availableWeight * 100), score_method: "renormalized", interpretation: "Alignment score only; not probability of profit." },
         consensus: finalSide,
         confidence: riskPassed ? Math.min(0.95, Math.abs(directionalScore - 50) / 50) : 0,
         entry,
         stop_loss,
         take_profit,
         risk,
-        explanation: `Technical=${Math.round(technicalScore)}/100; Regime=${regime} (${Math.round(regimeScore)}/100); derived Thesis=${Math.round(thesisScore)}/100. Derivatives and Sentiment are unavailable. ${risk.reason}`,
+        explanation: `Technical=${Math.round(technicalScore)}/100; Regime=${regime} (${Math.round(regimeScore)}/100); Derivatives=${derivatives.status}; Sentiment=${sentiment.status}; derived Thesis=${Math.round(thesisScore)}/100. ${risk.reason}`,
         paper_only: true,
       };
       const saved = await fetch(root + "/agent_runs", {
