@@ -242,7 +242,7 @@ async function fetchSentiment(symbol: string): Promise<Record<string, any>> {
         const date = new Date(xmlText(dateRaw));
         if (!title || !Number.isFinite(date.getTime()) || now - date.getTime() > 24 * 60 * 60 * 1000 || date.getTime() > now + 5 * 60 * 1000) continue;
         const lower = title.toLowerCase();
-        if (!terms.some((term) => new RegExp(`\\b${term.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\if (!terms.some((term) => lower.includes(term))) continue;")}\\b`, "i").test(lower))) continue;
+        if (!terms.some((term) => new RegExp("\\b" + term + "\\b", "i").test(lower))) continue;
         stories.push({ title, link, published_at: date.toISOString(), source });
       }
     }
