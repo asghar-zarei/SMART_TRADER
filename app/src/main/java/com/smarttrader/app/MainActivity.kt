@@ -907,7 +907,8 @@ class MainActivity : Activity() {
                         .put("open", bar.open)
                         .put("high", bar.high)
                         .put("low", bar.low)
-                        .put("close", bar.close))
+                        .put("close", bar.close)
+                        .put("volume", bar.volume))
                 }
                 val timeframe = when (interval) {
                     "1" -> "M1"; "5" -> "M5"; "15" -> "M15"; "30" -> "M30"
