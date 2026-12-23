@@ -24,3 +24,8 @@ Product name: **AI TRADER**.
 ## Migration
 
 The agent-native product direction, backend architecture, migration phases, and acceptance criteria are documented in [AI TRADER Migration Blueprint](docs/AI_TRADER_MIGRATION.md).
+
+
+## Mobile navigation refresh
+
+The Android app now uses five primary destinations: Markets, Signals, Analyze, History, and Settings. Existing market, analysis, paper-trading, and account pages remain in place; this navigation refresh does not imply live execution or premium signal generation.
