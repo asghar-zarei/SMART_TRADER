@@ -29,3 +29,14 @@ The agent-native product direction, backend architecture, migration phases, and 
 ## Mobile navigation refresh
 
 The Android app now uses five primary destinations: Markets, Signals, Analyze, History, and Settings. Existing market, analysis, paper-trading, and account pages remain in place; this navigation refresh does not imply live execution or premium signal generation.
+
+
+## Android email confirmation deep link
+
+The Android app handles the Supabase email-confirmation callback at `smarttrader://auth-callback`. In Supabase Dashboard, open Authentication → URL Configuration and add this exact value to **Redirect URLs**:
+
+```text
+smarttrader://auth-callback
+```
+
+Set **Site URL** to a real HTTPS fallback URL (not `http://localhost:3000`) if no allowed redirect is supplied. The app passes the custom callback as `redirect_to` during signup and stores returned implicit-flow session tokens in Android Keystore-backed encrypted preferences. If the project uses PKCE code exchange instead, the app currently reports that the code exchange is not implemented.
