@@ -242,7 +242,7 @@ async function fetchSentiment(symbol: string): Promise<Record<string, any>> {
         const date = new Date(xmlText(dateRaw));
         if (!title || !Number.isFinite(date.getTime()) || now - date.getTime() > 24 * 60 * 60 * 1000 || date.getTime() > now + 5 * 60 * 1000) continue;
         const lower = title.toLowerCase();
-        if (!terms.some((term) => lower.includes(term))) continue;
+        if (!terms.some((term) => new RegExp(`\\b${term.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\if (!terms.some((term) => lower.includes(term))) continue;")}\\b`, "i").test(lower))) continue;
         stories.push({ title, link, published_at: date.toISOString(), source });
       }
     }
@@ -251,18 +251,21 @@ async function fetchSentiment(symbol: string): Promise<Record<string, any>> {
 
     const positive = ["surge", "rally", "gain", " rises", "rise", "approval", "adoption", "inflow", "record high", "bullish", "breakout", "partnership", "launch", "upgrade", "growth"];
     const negative = ["crash", "fall", "falls", "drop", "plunge", "hack", "exploit", "lawsuit", "ban", "outflow", "bearish", "liquidation", "fraud", "probe", "breach", "bankruptcy", "attack"];
-    let polarity = 0;
+    let positiveCount = 0;
+    let negativeCount = 0;
     for (const story of unique) {
       const title = story.title.toLowerCase();
       const p = positive.some((word) => title.includes(word));
       const n = negative.some((word) => title.includes(word));
-      polarity += p === n ? 0 : (p ? 1 : -1);
+      if (p && !n) positiveCount++;
+      else if (n && !p) negativeCount++;
     }
+    const polarity = positiveCount - negativeCount;
     const score = Math.round(clamp(50 + (polarity / unique.length) * 25));
     return {
       status: "ok", provider: "CoinDesk + Cointelegraph RSS", fetched_at: new Date().toISOString(),
-      window_hours: 24, matched_headlines: unique.length, positive_headlines: Math.max(0, polarity),
-      negative_headlines: Math.max(0, -polarity), score,
+      window_hours: 24, matched_headlines: unique.length, positive_headlines: positiveCount,
+      negative_headlines: negativeCount, score,
       direction: score >= 60 ? "BUY" : (score <= 40 ? "SELL" : "HOLD"),
       headlines: unique.slice(0, 5),
       rationale: \`Matched \${unique.length} asset-related headlines in the last 24 hours; keyword polarity score=\${score}/100.\`,
