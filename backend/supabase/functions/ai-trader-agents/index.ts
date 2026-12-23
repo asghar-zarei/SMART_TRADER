@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
-type Candle = { time: number; open: number; high: number; low: number; close: number };
+type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 type Side = "BUY" | "SELL" | "HOLD";
 
 const clamp = (value: number, min = 0, max = 100) => Math.min(max, Math.max(min, value));
@@ -68,7 +68,8 @@ function validateCandles(bars: Candle[]) {
     if (!b || ![b.time, b.open, b.high, b.low, b.close].every(Number.isFinite) ||
         b.time <= previous || b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0 ||
         b.high < Math.max(b.open, b.close, b.low) ||
-        b.low > Math.min(b.open, b.close, b.high)) {
+        b.low > Math.min(b.open, b.close, b.high) ||
+        (b.volume !== undefined && (!Number.isFinite(b.volume) || b.volume < 0))) {
       throw new Error("Candles must have valid OHLC values and unique ascending timestamps");
     }
     previous = b.time;
@@ -108,6 +109,166 @@ function classifyRegime(closes: number[], lastClose: number, ema20: number, ema5
   return { regime, slope_pct: slopePct, atr_pct: atrPct };
 }
 
+
+async function fetchJson(url: string, init?: RequestInit): Promise<any> {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(\`HTTP \${response.status} from \${new URL(url).hostname}\`);
+  return await response.json();
+}
+
+function numberOrNull(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+async function fetchDerivatives(symbol: string) {
+  try {
+    let funding: number | null = null;
+    let openInterest: number | null = null;
+    let openInterestUsd: number | null = null;
+    let basisPct: number | null = null;
+    let markPrice: number | null = null;
+    let provider = "";
+
+    if (symbol.startsWith("HL:")) {
+      const coin = symbol.slice(3);
+      const payload = await fetchJson("https://api.hyperliquid.xyz/info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+      });
+      const universe = payload?.[0]?.universe;
+      const contexts = payload?.[1];
+      if (!Array.isArray(universe) || !Array.isArray(contexts)) throw new Error("Invalid Hyperliquid context response");
+      const index = universe.findIndex((item: any) => String(item?.name ?? "").toUpperCase() === coin);
+      if (index < 0 || !contexts[index]) throw new Error("Asset not listed in Hyperliquid perpetual universe");
+      const ctx = contexts[index];
+      funding = numberOrNull(ctx.funding);
+      openInterest = numberOrNull(ctx.openInterest);
+      markPrice = numberOrNull(ctx.markPx);
+      const oracle = numberOrNull(ctx.oraclePx);
+      if (markPrice !== null && oracle !== null && oracle > 0) basisPct = (markPrice / oracle - 1) * 100;
+      if (openInterest !== null && markPrice !== null) openInterestUsd = openInterest * markPrice;
+      provider = "Hyperliquid metaAndAssetCtxs";
+    } else {
+      const match = symbol.match(/^([A-Z0-9]{2,15})USDT$/);
+      if (!match) throw new Error("No supported perpetual derivatives market for this symbol");
+      const pair = symbol;
+      const [premium, oi] = await Promise.all([
+        fetchJson(\`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=\${pair}\`),
+        fetchJson(\`https://fapi.binance.com/fapi/v1/openInterest?symbol=\${pair}\`),
+      ]);
+      funding = numberOrNull(premium.lastFundingRate);
+      markPrice = numberOrNull(premium.markPrice);
+      const indexPrice = numberOrNull(premium.indexPrice);
+      if (markPrice !== null && indexPrice !== null && indexPrice > 0) basisPct = (markPrice / indexPrice - 1) * 100;
+      openInterest = numberOrNull(oi.openInterest);
+      if (openInterest !== null && markPrice !== null) openInterestUsd = openInterest * markPrice;
+      provider = "Binance USD-M public market data";
+    }
+
+    if (funding === null || openInterest === null || markPrice === null || markPrice <= 0) {
+      throw new Error("Provider returned incomplete funding/open-interest data");
+    }
+    const fundingPct = funding * 100;
+    const score = clamp(50 - clamp(funding * 100000, -25, 25) - (basisPct ?? 0) * 3);
+    return {
+      status: "ok", provider, fetched_at: new Date().toISOString(),
+      funding_rate: funding, funding_pct: fundingPct,
+      open_interest: openInterest, open_interest_usd: openInterestUsd,
+      mark_price: markPrice, basis_pct: basisPct,
+      score: Math.round(score),
+      direction: score >= 60 ? "BUY" : (score <= 40 ? "SELL" : "HOLD"),
+      rationale: \`Funding=\${funding}; mark/index basis=\${basisPct === null ? "unavailable" : basisPct.toFixed(5) + "%"}; open interest=\${openInterest}.\`,
+      interpretation: "Contrarian crowding proxy only; not a liquidation signal or standalone entry trigger.",
+    };
+  } catch (error) {
+    return {
+      status: "unavailable", score: null, direction: "HOLD",
+      limitations: [error instanceof Error ? error.message : "Derivatives provider unavailable"],
+    };
+  }
+}
+
+function xmlText(value: string): string {
+  return value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+    .replace(/\\s+/g, " ").trim();
+}
+
+function assetTerms(symbol: string): string[] {
+  const base = symbol.startsWith("HL:") ? symbol.slice(3) :
+    symbol.replace(/(USDT|USDC|USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|BTC|ETH)$/i, "");
+  const names: Record<string, string[]> = {
+    BTC: ["bitcoin"], ETH: ["ethereum", "ether"], SOL: ["solana"],
+    XRP: ["ripple", "xrp"], BNB: ["binance coin", "bnb"],
+    DOGE: ["dogecoin", "doge"], ADA: ["cardano"], AVAX: ["avalanche"],
+    LINK: ["chainlink"], DOT: ["polkadot"], LTC: ["litecoin"],
+    BCH: ["bitcoin cash"], TON: ["toncoin"], SUI: ["sui"],
+    TRX: ["tron"], HYPE: ["hyperliquid"],
+  };
+  return [base.toLowerCase(), ...(names[base] ?? [])].filter((x) => x.length >= 2);
+}
+
+async function fetchSentiment(symbol: string) {
+  const terms = assetTerms(symbol);
+  if (!terms.length) return { status: "unavailable", score: null, direction: "HOLD", limitations: ["No asset identifier for news matching."] };
+  try {
+    const feeds = await Promise.allSettled([
+      fetch("https://www.coindesk.com/arc/outboundfeeds/rss/", { signal: AbortSignal.timeout(8000), headers: { "User-Agent": "SMART-TRADER/1.0", "Accept": "application/rss+xml, application/xml, text/xml" } }),
+      fetch("https://cointelegraph.com/rss", { signal: AbortSignal.timeout(8000), headers: { "User-Agent": "SMART-TRADER/1.0", "Accept": "application/rss+xml, application/xml, text/xml" } }),
+    ]);
+    const now = Date.now();
+    const stories: { title: string; link: string; published_at: string; source: string }[] = [];
+    for (let i = 0; i < feeds.length; i++) {
+      const item = feeds[i];
+      if (item.status !== "fulfilled" || !item.value.ok) continue;
+      const xml = await item.value.text();
+      const source = i === 0 ? "CoinDesk" : "Cointelegraph";
+      for (const match of xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)) {
+        const block = match[1];
+        const titleRaw = block.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? "";
+        const linkRaw = block.match(/<link[^>]*>([\\s\\S]*?)<\\/link>/i)?.[1] ?? "";
+        const dateRaw = block.match(/<pubDate[^>]*>([\\s\\S]*?)<\\/pubDate>/i)?.[1] ?? "";
+        const title = xmlText(titleRaw);
+        const link = xmlText(linkRaw);
+        const date = new Date(xmlText(dateRaw));
+        if (!title || !Number.isFinite(date.getTime()) || now - date.getTime() > 24 * 60 * 60 * 1000 || date.getTime() > now + 5 * 60 * 1000) continue;
+        const lower = title.toLowerCase();
+        if (!terms.some((term) => lower.includes(term))) continue;
+        stories.push({ title, link, published_at: date.toISOString(), source });
+      }
+    }
+    const unique = [...new Map(stories.map((story) => [story.title.toLowerCase(), story])).values()].slice(0, 12);
+    if (!unique.length) return { status: "unavailable", score: null, direction: "HOLD", limitations: ["No matching asset-specific headlines in the connected RSS feeds during the last 24 hours."] };
+
+    const positive = ["surge", "rally", "gain", " rises", "rise", "approval", "adoption", "inflow", "record high", "bullish", "breakout", "partnership", "launch", "upgrade", "growth"];
+    const negative = ["crash", "fall", "falls", "drop", "plunge", "hack", "exploit", "lawsuit", "ban", "outflow", "bearish", "liquidation", "fraud", "probe", "breach", "bankruptcy", "attack"];
+    let polarity = 0;
+    for (const story of unique) {
+      const title = story.title.toLowerCase();
+      const p = positive.some((word) => title.includes(word));
+      const n = negative.some((word) => title.includes(word));
+      polarity += p === n ? 0 : (p ? 1 : -1);
+    }
+    const score = Math.round(clamp(50 + (polarity / unique.length) * 25));
+    return {
+      status: "ok", provider: "CoinDesk + Cointelegraph RSS", fetched_at: new Date().toISOString(),
+      window_hours: 24, matched_headlines: unique.length, positive_headlines: Math.max(0, polarity),
+      negative_headlines: Math.max(0, -polarity), score,
+      direction: score >= 60 ? "BUY" : (score <= 40 ? "SELL" : "HOLD"),
+      headlines: unique.slice(0, 5),
+      rationale: \`Matched \${unique.length} asset-related headlines in the last 24 hours; keyword polarity score=\${score}/100.\`,
+      limitation: "Headline keyword scoring is a weak sentiment proxy; no social posts, analyst ratings, or verified causal interpretation.",
+    };
+  } catch (error) {
+    return { status: "unavailable", score: null, direction: "HOLD", limitations: [error instanceof Error ? error.message : "News feed unavailable"] };
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const base = Deno.env.get("SUPABASE_URL");
@@ -136,6 +297,7 @@ Deno.serve(async (req: Request) => {
       }
       const bars = body.candles as Candle[];
       validateCandles(bars);
+      const [derivatives, sentiment] = await Promise.all([fetchDerivatives(symbol), fetchSentiment(symbol)]);
       const interval = timeframeSeconds(timeframe)!;
       const last = bars[bars.length - 1];
       const nowSeconds = Math.floor(Date.now() / 1000);
